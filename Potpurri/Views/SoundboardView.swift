@@ -133,6 +133,15 @@ private struct SoundButton: View {
             ZStack(alignment: .bottomLeading) {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(Color(uiColor: UIColor(hex: clip.colorHex)))
+                if let progress {
+                    // Det som spelats blir mörkare över hela knappen – syns på håll.
+                    GeometryReader { proxy in
+                        Rectangle()
+                            .fill(Color.black.opacity(0.35))
+                            .frame(width: proxy.size.width * progress)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
                 // Hela namnet: upp till tre rader, och texten krymper om det behövs.
                 Text(clip.name)
                     .font(.system(size: 13, weight: .semibold))
@@ -143,17 +152,21 @@ private struct SoundButton: View {
                     .padding(6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if let progress {
+                    // En tjock svart rand längst ner som växer medan klippet spelas.
                     GeometryReader { proxy in
-                        Rectangle()
-                            .fill(Color.black.opacity(0.45))
-                            .frame(width: proxy.size.width * progress, height: 5)
-                            .frame(maxHeight: .infinity, alignment: .bottom)
+                        ZStack(alignment: .leading) {
+                            Rectangle().fill(Color.black.opacity(0.2))
+                            Rectangle().fill(Color.black)
+                                .frame(width: proxy.size.width * progress)
+                        }
+                        .frame(height: 9)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
             }
             .frame(height: 64)
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(progress != nil ? Color.black : .clear, lineWidth: 3))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(progress != nil ? Color.black : .clear, lineWidth: 4))
             .overlay(alignment: .topTrailing) {
                 if editing {
                     Image(systemName: "pencil.circle.fill")
