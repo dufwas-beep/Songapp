@@ -69,7 +69,7 @@ struct AddSongsSheet: View {
             .listStyle(.plain)
             // Egen sökruta överst – den inbyggda syntes inte alltid i rutan.
             .safeAreaInset(edge: .top, spacing: 0) {
-                SearchField(text: $query, prompt: "Sök låt")
+                SearchField(text: $query, prompt: "Sök låt", focusOnAppear: true)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .background(.bar)

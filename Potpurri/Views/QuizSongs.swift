@@ -10,7 +10,6 @@ struct QuizSongsList: View {
     @Query private var songs: [Song]
     @Environment(Player.self) private var player
     @Environment(\.modelContext) private var context
-    @State private var adding = false
     @State private var dropTarget: Int?
 
     var body: some View {
@@ -80,7 +79,9 @@ struct QuizSongsList: View {
             HStack(spacing: 12) {
                 if !player.isLocked {
                     Button {
-                        adding = true
+                        // Rutan öppnas från appens topp (ContentView): inifrån låtvyn, som
+                        // håller fokus för pedalen, kom inget tangentbord i sökfältet.
+                        player.addingToQuizID = quiz.id
                     } label: {
                         Label("Lägg till låtar", systemImage: "plus")
                             .font(.subheadline.weight(.medium))
@@ -98,12 +99,6 @@ struct QuizSongsList: View {
                 }
             }
             .padding(.vertical, 8)
-        }
-        .sheet(isPresented: $adding) {
-            AddSongsSheet(title: "Låtar till \(quiz.title)", existing: quiz.quizSongIDs) { ids in
-                quiz.quizSongIDs.append(contentsOf: ids)
-                try? context.save()
-            }
         }
     }
 

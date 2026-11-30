@@ -223,6 +223,15 @@ struct ContentView: View {
             selection = song(id)
             player.requestedSongID = nil
         }
+        // Lägg till låtar i ett quiz (rutan öppnas här, utanför låtvyn).
+        .sheet(isPresented: Binding(get: { player.addingToQuizID != nil }, set: { if !$0 { player.addingToQuizID = nil } })) {
+            if let quiz = song(player.addingToQuizID) {
+                AddSongsSheet(title: "Låtar till \(quiz.title)", existing: quiz.quizSongIDs) { ids in
+                    quiz.quizSongIDs.append(contentsOf: ids)
+                    try? context.save()
+                }
+            }
+        }
         // Hemknappen: ingen låt vald = välkomstsidan med lyckohjulet.
         .onChange(of: player.homeRequests) {
             player.playingSuggestionID = nil

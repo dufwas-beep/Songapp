@@ -15,6 +15,8 @@ final class Player {
     var activeColors: Set<Int> = []
     /// Låtar som fästs överst bland förslagen för kvällen.
     var pinned: [UUID] = []
+    /// Quizet som rutan "Lägg till låtar" är öppen för.
+    var addingToQuizID: UUID?
     /// Lyckohjulet på välkomstsidan: varje klick flyttar markeringen en låt i biblioteket
     /// (`wheelSongID`); när hjulet stannar öppnas den låten.
     var wheelTicks = 0
