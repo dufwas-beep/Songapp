@@ -11,6 +11,7 @@ struct ContentView: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var player = Player()
     @State private var colorCodes = ColorCodes()
+    @State private var webListsMessage: String?
     @State private var sounds = SoundEngine()
     @State private var spotify = SpotifyController()
     @State private var renameDraft = ""
@@ -204,6 +205,7 @@ struct ContentView: View {
             if phase == .active {
                 player.startNewGigIfStale()
                 runAutoBackup()
+                syncWebLists()
             }
         }
         .onChange(of: player.songsToDelete) { _, ids in
@@ -232,6 +234,11 @@ struct ContentView: View {
                 }
             }
         }
+        .alert("Nya listor", isPresented: Binding(get: { webListsMessage != nil }, set: { if !$0 { webListsMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(webListsMessage ?? "")
+        }
         // Hemknappen: ingen låt vald = välkomstsidan med lyckohjulet.
         .onChange(of: player.homeRequests) {
             player.playingSuggestionID = nil
@@ -255,6 +262,7 @@ struct ContentView: View {
             fixSongsImportedAsNotes()
             player.startNewGigIfStale()
             runAutoBackup()
+            syncWebLists()
             // Guiden visas första gången, efter startanimationen.
             if !hasSeenGuide {
                 hasSeenGuide = true
@@ -262,6 +270,24 @@ struct ContentView: View {
                     try? await Task.sleep(for: .seconds(2.5))
                     player.guideChooserOpen = true
                 }
+            }
+        }
+    }
+
+    /// Webblistor: listor som förberetts på hemsidan hämtas, och biblioteket skickas dit.
+    private func syncWebLists() {
+        guard WebLists.isOn else { return }
+        Task {
+            do {
+                let result = try await WebLists.sync(context: context, colorNames: colorCodes.names, colorCount: colorCodes.count)
+                guard !result.lists.isEmpty else { return }
+                var text = "Från hemsidan: " + result.lists.joined(separator: ", ") + "."
+                if result.missingSongs > 0 {
+                    text += " \(result.missingSongs) låtar fanns inte i biblioteket och hoppades över."
+                }
+                webListsMessage = text
+            } catch {
+                AppLog.problem("Webblistor: \(error.localizedDescription)")
             }
         }
     }

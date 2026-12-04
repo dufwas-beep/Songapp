@@ -1,6 +1,6 @@
 # Webblistor – förbered låtlistor och quiz på hemsidan
 
-Status: **planerat, inget byggt än** (2026-12-04). Appen (Potpurri, iPad) och hemsidan
+Status: **byggt** – hemsidan på https://jonnyduva.se/potpurri/ och appen (kugghjulet → Webblistor). Appen (Potpurri, iPad) och hemsidan
 byggs i olika chattar; den här filen är det gemensamma underlaget.
 
 ## Vad användaren vill
@@ -75,5 +75,7 @@ Lägger en färdig lista i inkorgen.
 - Datamappen nås inte direkt från webben. Inga personuppgifter – bara låttitlar.
 - Max storlek på anrop (t.ex. 2 MB) och enkel kontroll av JSON-formatet i api.php.
 
-## Öppna frågor
-- Domän och webbhotell (måste köra PHP).
+## Svar från servern
+- Fel nyckel → `401`. Andra fel → `{"ok":false,"fel":"…"}` med 400, 404 eller 413. Max 2 MB per anrop.
+- `POST library` → `{"ok":true,"songs":antal}`. `POST ack` → `{"ok":true,"removed":antal}`.
+- Quizlistor innehåller inga setgränser.

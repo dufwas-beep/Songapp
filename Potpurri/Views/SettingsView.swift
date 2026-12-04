@@ -136,6 +136,19 @@ struct SettingsView: View {
                 .disabled(backupProgress.isRunning)
                 Section {
                     NavigationLink {
+                        WebListsSettings()
+                    } label: {
+                        LabeledContent {
+                            Text(WebLists.isOn ? "På" : "Av")
+                        } label: {
+                            Label("Webblistor", systemImage: "globe")
+                        }
+                    }
+                } footer: {
+                    Text("Förbered låtlistor och quiz på hemsidan – de hämtas när appen öppnas.")
+                }
+                Section {
+                    NavigationLink {
                         FeaturesList()
                     } label: {
                         Label("Funktioner", systemImage: "switch.2")
@@ -327,6 +340,91 @@ private struct LogView: View {
         if line.contains("🧊") || line.contains("⚠️") { return .orange }
         if line.contains("———") { return .accentColor }
         return .primary
+    }
+}
+
+/// Webblistor: adress och hemlig nyckel till hemsidan, "Synka nu" och länk till sidan.
+private struct WebListsSettings: View {
+    @Environment(\.modelContext) private var context
+    @Environment(ColorCodes.self) private var colorCodes
+    @Environment(\.openURL) private var openURL
+    @State private var address = WebLists.address
+    @State private var key = WebLists.key
+    @State private var status: String?
+    @State private var syncing = false
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Adress", text: $address)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .onSubmit { WebLists.address = address }
+                SecureField("Hemlig nyckel", text: $key)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onSubmit { WebLists.key = key }
+            } header: {
+                Text("Hemsidan")
+            } footer: {
+                Text("Nyckeln är samma som i config.php på hemsidan. Den sparas i iPadens nyckelring.")
+            }
+            Section {
+                Button {
+                    save()
+                    syncNow()
+                } label: {
+                    HStack {
+                        Label("Synka nu", systemImage: "arrow.triangle.2.circlepath")
+                        if syncing {
+                            Spacer()
+                            ProgressView()
+                        }
+                    }
+                }
+                .disabled(syncing || key.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button {
+                    save()
+                    if let url = WebLists.pageURL { openURL(url) }
+                } label: {
+                    Label("Öppna sidan på hemsidan", systemImage: "safari")
+                }
+                .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
+            } footer: {
+                if let status {
+                    Text(status)
+                } else if let last = WebLists.lastSync {
+                    Text("Senast synkad \(last.formatted(date: .abbreviated, time: .shortened)).")
+                } else {
+                    Text("Biblioteket skickas till hemsidan och nya listor hämtas varje gång appen öppnas.")
+                }
+            }
+        }
+        .navigationTitle("Webblistor")
+        .navigationBarTitleDisplayMode(.inline)
+        .onDisappear { save() }
+    }
+
+    private func save() {
+        WebLists.address = address
+        WebLists.key = key
+    }
+
+    private func syncNow() {
+        syncing = true
+        status = nil
+        Task {
+            do {
+                let result = try await WebLists.sync(context: context, colorNames: colorCodes.names, colorCount: colorCodes.count, forceLibrary: true)
+                status = result.lists.isEmpty
+                    ? "Klart. Biblioteket är skickat, inga nya listor."
+                    : "Klart. Hämtade: " + result.lists.joined(separator: ", ") + "."
+            } catch {
+                status = error.localizedDescription
+            }
+            syncing = false
+        }
     }
 }
 
