@@ -34,6 +34,8 @@ final class Player {
     /// Förslaget som spelas just nu (valt i förhandsrutan). Då bläddrar pedalen bara
     /// inom låten och listornas kö ändras inte.
     var playingSuggestionID: UUID?
+    /// Låten i listan man spelade innan förslaget – Nästa fortsätter därifrån.
+    var suggestionReturnID: UUID?
     /// Markeringspennan: av, en färg eller sudd.
     var pen: AnnotationOverlay.Pen = .off
     /// Visa/dölj alla lappar.

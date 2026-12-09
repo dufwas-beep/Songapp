@@ -59,8 +59,14 @@ struct ContentView: View {
 
     /// Nästa (+1) eller förra (−1) låt: i listan låten valdes ur, annars i biblioteket.
     private func neighbor(_ step: Int) -> Song? {
-        // Ett förslag som spelas har ingen nästa låt – pedalen bläddrar bara inom det.
-        guard let id = selection?.id, player.playingSuggestionID != id else { return nil }
+        guard var id = selection?.id else { return nil }
+        if player.playingSuggestionID == id {
+            // Ett förslag spelas: Nästa fortsätter i listan efter låten man spelade innan,
+            // Förra går tillbaka till den.
+            guard let back = player.suggestionReturnID else { return nil }
+            if step < 0 { return song(back) }
+            id = back
+        }
         let order = player.queue.contains(id) ? player.queue : currentOrder.ids
         guard let index = order.firstIndex(of: id), order.indices.contains(index + step) else { return nil }
         return song(order[index + step])
@@ -86,6 +92,10 @@ struct ContentView: View {
                     // Låtlistan ändras inte när ett förslag spelas.
                     player.startSwitchTimer()
                     player.previewID = nil
+                    // Kom ihåg var man var i listan (inte om man redan spelar ett förslag).
+                    if let current = selection?.id, current != player.playingSuggestionID {
+                        player.suggestionReturnID = current
+                    }
                     player.playingSuggestionID = song.id
                     selection = song
                 },
@@ -240,11 +250,28 @@ struct ContentView: View {
                 }
             }
         }
-        .alert("Nya listor", isPresented: Binding(get: { webListsMessage != nil }, set: { if !$0 { webListsMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(webListsMessage ?? "")
+        // Nya listor från hemsidan: en diskret rad överst som försvinner av sig själv –
+        // ingen ruta som måste tryckas bort mitt i en låt.
+        .overlay(alignment: .top) {
+            if let webListsMessage {
+                Label(webListsMessage, systemImage: "globe")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(2)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(Color.accentColor, lineWidth: 1.5))
+                    .padding(.top, 8)
+                    .padding(.horizontal, 40)
+                    .onTapGesture { self.webListsMessage = nil }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: webListsMessage) {
+                        try? await Task.sleep(for: .seconds(6))
+                        withAnimation { self.webListsMessage = nil }
+                    }
+            }
         }
+        .animation(.easeOut(duration: 0.3), value: webListsMessage)
         // Hemknappen: ingen låt vald = välkomstsidan med lyckohjulet.
         .onChange(of: player.homeRequests) {
             player.playingSuggestionID = nil

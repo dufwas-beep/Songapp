@@ -48,6 +48,14 @@ struct SongDetailView: View {
         min(520, width * 0.48)
     }
 
+    /// Ger låten fokus igen en stund efter att något annat haft det.
+    private func refocusPedal() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            focused = true
+        }
+    }
+
     var body: some View {
         if let song {
             VStack(spacing: 0) {
@@ -164,7 +172,18 @@ struct SongDetailView: View {
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active { rememberPosition(of: song) }
+                if phase == .active { refocusPedal() }
             }
+            // Pedalen (AirTurn) skickar tangenttryck till den vy som har fokus. Efter
+            // sökning, notes, namnbyten och rutor får låten fokus igen.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                refocusPedal()
+            }
+            .onChange(of: player.editingNoteID) { _, id in if id == nil { refocusPedal() } }
+            .onChange(of: player.renamingSongID) { _, id in if id == nil { refocusPedal() } }
+            .onChange(of: player.editingTextSongID) { _, id in if id == nil { refocusPedal() } }
+            .onChange(of: player.addingToQuizID) { _, id in if id == nil { refocusPedal() } }
+            .onChange(of: player.drawerOpen) { refocusPedal() }
             .onAppear { shownSong = song }
             .onDisappear { rememberPosition(of: song) }
             .task(id: song.id) {

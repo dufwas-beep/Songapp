@@ -100,6 +100,8 @@ struct LibraryView: View {
     @State private var webQuery: String?
     @State private var showsNewSong = false
     @State private var sharing: Set<UUID>?
+    /// Låten som väntar på "Ta bort?"-frågan.
+    @State private var deleting: Song?
     /// Var listan är scrollad (0–1), för rullisten i Quiz-fliken.
     @State private var scrollFraction: Double = 0
     /// Lyckohjulet: var i listan markeringen började (index) och vid vilket klick.
@@ -381,6 +383,19 @@ struct LibraryView: View {
                 player.requestedSongID = song.id
             }
         }
+        .confirmationDialog(
+            "Ta bort \"\(deleting?.title ?? "")\"?",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Ta bort", role: .destructive) {
+                // ContentView släpper låten ur alla vyer och listor och tar sedan bort den.
+                if let song = deleting { player.songsToDelete = [song.id] }
+                deleting = nil
+            }
+        } message: {
+            Text("Låten tas bort ur biblioteket och alla låtlistor, med sina notes och markeringar.")
+        }
         .fileImporter(
             isPresented: $showImporter,
             allowedContentTypes: importsOnSong ? [.data] : SongImporter.allowedTypes,
@@ -626,10 +641,9 @@ struct LibraryView: View {
         player.requestedSongID = song.id
     }
 
-    /// Tar bort låten ur biblioteket och ur alla låtlistor.
+    /// Frågar först – låten tas bort ur biblioteket och alla låtlistor och går inte att få tillbaka.
     private func delete(_ song: Song) {
-        // ContentView släpper låten ur alla vyer och listor och tar sedan bort den.
-        player.songsToDelete = [song.id]
+        deleting = song
     }
 }
 

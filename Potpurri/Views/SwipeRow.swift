@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Svep på en rad: åt vänster visas Ta bort (svep hela vägen = ta bort direkt),
+/// Svep på en rad: åt vänster visas Ta bort (som måste tryckas – ett svep tar aldrig bort),
 /// åt höger visas knapparna i `leading` (svep hela vägen = `onFullSwipeRight`, t.ex. Lådan).
 struct SwipeRow<Leading: View>: ViewModifier {
     let canDelete: Bool
@@ -59,10 +59,9 @@ struct SwipeRow<Leading: View>: ViewModifier {
                         return
                     }
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) {
-                        if offset < -220 {
-                            offset = 0
-                            onDelete()
-                        } else if offset < -40 {
+                        // Ett långt svep åt vänster tar inte bort något på egen hand – det
+                        // var för lätt att råka göra på scen. Ta bort-knappen visas bara.
+                        if offset < -40 {
                             offset = -Self.deleteWidth
                         } else if offset > 50 {
                             offset = Self.leadingWidth
