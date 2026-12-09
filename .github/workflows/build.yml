@@ -22,4 +22,11 @@ jobs:
             -sdk iphonesimulator \
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO \
-            build | tail -n 80
+            build > build.log 2>&1 || {
+              echo "::group::Fel"
+              grep -E "error:" build.log | sort -u | head -60
+              echo "::endgroup::"
+              tail -n 40 build.log
+              exit 1
+            }
+          tail -n 20 build.log
