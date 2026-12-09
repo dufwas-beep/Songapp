@@ -19,7 +19,11 @@ enum Backup {
         var chords: [ChordData] = []
         var sounds: [SoundData] = []
         var logs: [LogData] = []
+        /// Idélådan (finns inte i äldre kopior).
+        var ideas: [IdeaData]? = nil
     }
+
+    struct IdeaData: Codable { var id: UUID, text: String, categoryRaw: String, created: Date, done: Bool }
 
     struct SongData: Codable {
         var id: UUID, title: String, kindRaw: String, fileName: String, dateAdded: Date
@@ -27,6 +31,9 @@ enum Backup {
         var autoscrollSeconds: Int?, colorTags: [Int], pdfZoom: Double?, chordSize: Double?
         var startKey: String?, searchText: String?, drawerNote: String?
         var quizSongIDs: [UUID]?
+        /// Var man var i låten (finns inte i äldre kopior).
+        var scrollX: Double?
+        var scrollY: Double?
     }
 
     struct SetlistData: Codable { var id: UUID, name: String, created: Date, songIDs: [UUID], setBreaks: [Int] }
@@ -58,7 +65,8 @@ enum Backup {
                      lastPlayed: $0.lastPlayed, playCount: $0.playCount, text: $0.text, key: $0.key, importedNote: $0.importedNote,
                      autoscrollSeconds: $0.autoscrollSeconds, colorTags: $0.colorTags, pdfZoom: $0.pdfZoom, chordSize: $0.chordSize,
                      startKey: $0.startKey, searchText: $0.searchText, drawerNote: $0.drawerNote,
-                     quizSongIDs: $0.quizSongIDs.isEmpty ? nil : $0.quizSongIDs)
+                     quizSongIDs: $0.quizSongIDs.isEmpty ? nil : $0.quizSongIDs,
+                     scrollX: $0.scrollX, scrollY: $0.scrollY)
         }
         if only == nil { content.setlists = try context.fetch(FetchDescriptor<Setlist>()).map { SetlistData(id: $0.id, name: $0.name, created: $0.created, songIDs: $0.songIDs, setBreaks: $0.setBreaks) } }
         content.notes = try context.fetch(FetchDescriptor<SongNote>()).filter { belongs($0.songID) }.map { NoteData(id: $0.id, songID: $0.songID, text: $0.text, colorHex: $0.colorHex, x: $0.x, y: $0.y, width: $0.width, height: $0.height, pinned: $0.pinned, fixedFontSize: $0.fixedFontSize, created: $0.created) }
@@ -68,9 +76,12 @@ enum Backup {
         content.chords = try context.fetch(FetchDescriptor<ChordStamp>()).filter { belongs($0.songID) }.map { ChordData(id: $0.id, songID: $0.songID, root: $0.root, quality: $0.quality, bass: $0.bass, x: $0.x, y: $0.y, groupID: $0.groupID, flats: $0.flats) }
         content.sounds = sounds.map { SoundData(id: $0.id, name: $0.name, colorHex: $0.colorHex, fileName: $0.fileName, order: $0.order, trimStart: $0.trimStart, trimEnd: $0.trimEnd, volumeDB: $0.volumeDB) }
         if only == nil { content.logs = try context.fetch(FetchDescriptor<GigLog>()).map { LogData(id: $0.id, name: $0.name, started: $0.started, entries: $0.entries) } }
+        if only == nil { content.ideas = try context.fetch(FetchDescriptor<Idea>()).map { IdeaData(id: $0.id, text: $0.text, categoryRaw: $0.categoryRaw, created: $0.created, done: $0.done) } }
 
         let files = Set(songs.map(\.fileName) + sounds.map(\.fileName)).filter { !$0.isEmpty }.sorted()
-        let json = try JSONEncoder().encode(content)
+        // Kodningen görs i bakgrunden – med många streck och låtar tar den en stund.
+        let encodable = content
+        let json = try await Task.detached(priority: .userInitiated) { try JSONEncoder().encode(encodable) }.value
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH.mm"
         var name = "Potpurri \(formatter.string(from: Date()))"
@@ -88,9 +99,12 @@ enum Backup {
         for name in files {
             progress.currentName = name
             let fileURL = SongFileStore.url(for: name)
-            if let data = await Task.detached(priority: .userInitiated, operation: { try? Data(contentsOf: fileURL) }).value {
-                try writer.add(name: "files/" + name, data: data)
-            }
+            // Läsning, kontrollsumma och skrivning i bakgrunden, så att appen inte hackar.
+            try await Task.detached(priority: .userInitiated) {
+                if let data = try? Data(contentsOf: fileURL) {
+                    try writer.add(name: "files/" + name, data: data)
+                }
+            }.value
             progress.done += 1
         }
         try writer.finish()
@@ -98,6 +112,16 @@ enum Backup {
     }
 
     // MARK: Läsa in
+
+    enum RestoreError: LocalizedError {
+        case missingFile(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .missingFile(let name): return "Filen \"\(name)\" saknas eller är trasig i kopian. Inget har ändrats."
+            }
+        }
+    }
 
     /// Läser säkerhetskopian (innehållet visas innan något ersätts).
     static func read(_ url: URL) throws -> (content: Content, archive: ZipArchive) {
@@ -132,6 +156,7 @@ enum Backup {
             song.pdfZoom = item.pdfZoom; song.chordSize = item.chordSize; song.startKey = item.startKey
             song.searchText = item.searchText; song.drawerNote = item.drawerNote
             song.quizSongIDs = item.quizSongIDs ?? []
+            song.scrollX = item.scrollX; song.scrollY = item.scrollY
             context.insert(song)
         }
         for item in content.notes where addedIDs.contains(item.songID) {
@@ -162,6 +187,27 @@ enum Backup {
     /// Ersätter hela biblioteket med säkerhetskopian.
     @MainActor
     static func restore(_ content: Content, archive: ZipArchive, context: ModelContext, colorCodes: ColorCodes, progress: TaskProgress) async throws {
+        // Först packas filerna upp till en tillfällig mapp. Går något fel där avbryts allt
+        // innan något av det som finns nu tas bort.
+        let files = Set(content.songs.map(\.fileName) + content.sounds.map(\.fileName)).filter { !$0.isEmpty }
+        let staging = FileManager.default.temporaryDirectory.appendingPathComponent("Återställning-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        progress.start("Läser in säkerhetskopia", total: files.count)
+        defer { progress.finish() }
+        for name in files {
+            progress.currentName = name
+            let ok = await Task.detached(priority: .userInitiated) { () -> Bool in
+                guard let entry = archive.entry(named: "files/" + name), let data = try? archive.data(for: entry) else { return false }
+                return (try? data.write(to: staging.appendingPathComponent(name), options: .atomic)) != nil
+            }.value
+            guard ok else {
+                AppLog.problem("Återställningen avbröts: filen \"\(name)\" gick inte att läsa ur kopian.")
+                throw RestoreError.missingFile(name)
+            }
+            progress.done += 1
+        }
+
         // Ta bort allt som finns nu.
         for song in try context.fetch(FetchDescriptor<Song>()) { SongFileStore.delete(song.fileName); context.delete(song) }
         for sound in try context.fetch(FetchDescriptor<SoundClip>()) { SongFileStore.delete(sound.fileName); context.delete(sound) }
@@ -172,18 +218,13 @@ enum Backup {
         try context.delete(model: JumpMarker.self)
         try context.delete(model: ChordStamp.self)
         try context.delete(model: GigLog.self)
+        if content.ideas != nil { try context.delete(model: Idea.self) }
 
-        let files = Set(content.songs.map(\.fileName) + content.sounds.map(\.fileName)).filter { !$0.isEmpty }
-        progress.start("Läser in säkerhetskopia", total: files.count)
-        defer { progress.finish() }
+        // Kopians filer flyttas på plats.
         for name in files {
-            progress.currentName = name
-            let ok = await Task.detached(priority: .userInitiated) { () -> Bool in
-                guard let entry = archive.entry(named: "files/" + name), let data = try? archive.data(for: entry) else { return false }
-                return (try? data.write(to: SongFileStore.url(for: name), options: .atomic)) != nil
-            }.value
-            _ = ok
-            progress.done += 1
+            let target = SongFileStore.url(for: name)
+            try? FileManager.default.removeItem(at: target)
+            try FileManager.default.moveItem(at: staging.appendingPathComponent(name), to: target)
         }
 
         if !content.colorNames.isEmpty { colorCodes.names = ColorCodes.filled(content.colorNames) }
@@ -195,6 +236,7 @@ enum Backup {
             song.pdfZoom = item.pdfZoom; song.chordSize = item.chordSize; song.startKey = item.startKey
             song.searchText = item.searchText; song.drawerNote = item.drawerNote
             song.quizSongIDs = item.quizSongIDs ?? []
+            song.scrollX = item.scrollX; song.scrollY = item.scrollY
             context.insert(song)
         }
         for item in content.setlists {
@@ -231,6 +273,11 @@ enum Backup {
             let sound = SoundClip(name: item.name, fileName: item.fileName, order: item.order, colorHex: item.colorHex)
             sound.id = item.id; sound.trimStart = item.trimStart; sound.trimEnd = item.trimEnd; sound.volumeDB = item.volumeDB
             context.insert(sound)
+        }
+        for item in content.ideas ?? [] {
+            let idea = Idea(text: item.text, category: IdeaCategory(rawValue: item.categoryRaw) ?? .remember)
+            idea.id = item.id; idea.created = item.created; idea.done = item.done
+            context.insert(idea)
         }
         for item in content.logs {
             let log = GigLog(started: item.started)

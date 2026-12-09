@@ -365,7 +365,10 @@ final class VideoCapture {
             PHPhotoLibrary.shared().performChanges {
                 _ = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
             } completionHandler: { success, error in
-                try? FileManager.default.removeItem(at: url)
+                // Filmen tas bara bort när den finns i Bilder. Annars sparas den undan i appen
+                // och sparas i Bilder nästa gång appen startar (t.ex. när det finns plats igen).
+                let kept = success ? nil : Self.keepUnsaved(url)
+                if success { try? FileManager.default.removeItem(at: url) }
                 DispatchQueue.main.async {
                     self.isBusy = false
                     if success {
@@ -373,9 +376,41 @@ final class VideoCapture {
                         self.savedNotice = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self.savedNotice = false }
                     } else {
-                        self.message = "Filmen kunde inte sparas i Bilder: \(error?.localizedDescription ?? "okänt fel")"
-                        AppLog.problem("Inspelningen kunde inte sparas i Bilder: \(error?.localizedDescription ?? "okänt fel")")
+                        let reason = error?.localizedDescription ?? "okänt fel"
+                        self.message = "Filmen kunde inte sparas i Bilder (\(reason))." + (kept != nil ? " Den ligger kvar i appen och sparas i Bilder nästa gång appen startar." : "")
+                        AppLog.problem("Inspelningen kunde inte sparas i Bilder: \(reason). Sparad undan: \(kept != nil)")
                     }
+                }
+            }
+        }
+    }
+
+    /// Mappen där filmer som inte kunde sparas i Bilder väntar.
+    private static var unsavedFolder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Inspelningar", isDirectory: true)
+    }
+
+    private static func keepUnsaved(_ url: URL) -> URL? {
+        let folder = unsavedFolder
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let target = folder.appendingPathComponent(url.lastPathComponent)
+        return (try? FileManager.default.moveItem(at: url, to: target)) != nil ? target : nil
+    }
+
+    /// Försöker spara filmer som väntar (körs när appen startar).
+    func saveWaitingRecordings() {
+        let files = (try? FileManager.default.contentsOfDirectory(at: Self.unsavedFolder, includingPropertiesForKeys: nil)) ?? []
+        guard !files.isEmpty else { return }
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else { return }
+            for file in files {
+                PHPhotoLibrary.shared().performChanges {
+                    _ = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: file)
+                } completionHandler: { success, _ in
+                    guard success else { return }
+                    try? FileManager.default.removeItem(at: file)
+                    AppLog.info("En väntande inspelning sparades i Bilder.")
                 }
             }
         }

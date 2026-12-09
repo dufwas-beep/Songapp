@@ -1,5 +1,13 @@
 import Foundation
 
+enum ZipWriterError: LocalizedError {
+    case tooLarge
+
+    var errorDescription: String? {
+        "Säkerhetskopian blir större än 4 GB, vilket inte stöds."
+    }
+}
+
 /// Skriver ett enkelt zip-arkiv (okomprimerat) direkt till fil, en fil i taget, så att
 /// även stora bibliotek inte behöver ligga i minnet. Läses med `ZipArchive`.
 final class ZipWriter {
@@ -15,6 +23,11 @@ final class ZipWriter {
 
     func add(name: String, data: Data) throws {
         let nameData = Data(name.utf8)
+        // Enkla zip-arkiv rymmer högst 4 GB och 65 535 filer – större ger ett fel i stället för en krasch.
+        guard count < UInt16.max,
+              UInt64(offset) + 30 + UInt64(nameData.count) + UInt64(data.count) < UInt64(UInt32.max) else {
+            throw ZipWriterError.tooLarge
+        }
         let crc = CRC32.checksum(data)
         let size = UInt32(data.count)
         var local = Data()

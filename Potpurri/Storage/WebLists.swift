@@ -154,7 +154,9 @@ enum WebLists {
 
         let existing = Set(try context.fetch(FetchDescriptor<Song>()).map(\.id))
         // Listor som redan lagts in (om kvittensen inte kom fram förra gången).
-        var imported = Set(UserDefaults.standard.stringArray(forKey: importedKey) ?? [])
+        // I den ordning de lades in, så att det är de äldsta som glöms först.
+        var importedOrder = UserDefaults.standard.stringArray(forKey: importedKey) ?? []
+        var imported = Set(importedOrder)
         var result = Result()
         for list in inbox.lists where !imported.contains(list.id) {
             let name = list.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Lista från hemsidan" : list.name
@@ -177,11 +179,12 @@ enum WebLists {
                 context.insert(Setlist(name: name, songIDs: songIDs, setBreaks: breaks))
             }
             imported.insert(list.id)
+            importedOrder.append(list.id)
             result.lists.append(name)
         }
         try context.save()
         // Kom ihåg de senaste (så att inget läggs in två gånger) och kvittera.
-        UserDefaults.standard.set(Array(imported.suffix(200)), forKey: importedKey)
+        UserDefaults.standard.set(Array(importedOrder.suffix(200)), forKey: importedKey)
         let ids = inbox.lists.map(\.id)
         _ = try await request("ack", method: "POST", body: try JSONEncoder().encode(["ids": ids]))
         AppLog.info("Webblistor: hämtade \(result.lists.count) lista/listor: \(result.lists.joined(separator: ", "))" + (result.missingSongs > 0 ? " (\(result.missingSongs) låtar saknades i biblioteket)" : ""))

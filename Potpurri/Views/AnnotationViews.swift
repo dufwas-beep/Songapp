@@ -58,18 +58,23 @@ struct AnnotationSync: View {
         let context = context
         overlay.onAddHighlight = { hex, x, y, width, height in
             context.insert(Highlight(songID: songID, colorHex: hex, x: x, y: y, width: width, height: height))
+            // Sparas direkt, så att inget försvinner om appen stängs strax efter.
+            try? context.save()
         }
         overlay.onEraseHighlight = { id in
             if let highlight = try? context.fetch(FetchDescriptor<Highlight>(predicate: #Predicate { $0.id == id })).first {
                 context.delete(highlight)
+                try? context.save()
             }
         }
         overlay.onAddStroke = { hex, width, points in
             context.insert(InkStroke(songID: songID, colorHex: hex, lineWidth: width, points: points))
+            try? context.save()
         }
         overlay.onEraseStroke = { id in
             if let stroke = try? context.fetch(FetchDescriptor<InkStroke>(predicate: #Predicate { $0.id == id })).first {
                 context.delete(stroke)
+                try? context.save()
             }
         }
     }

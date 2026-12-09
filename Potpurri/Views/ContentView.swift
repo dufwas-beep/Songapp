@@ -201,7 +201,13 @@ struct ContentView: View {
         .environment(sounds)
         .environment(spotify)
         // Nästa dag (efter kl. 06) börjar en ny spelning av sig själv.
+        // Allt man ritat, flyttat och ändrat sparas när man slutar rita, stänger hopplinjerna
+        // eller ackorden, och när appen läggs undan.
+        .onChange(of: player.pen) { _, pen in if pen == .off { try? context.save() } }
+        .onChange(of: player.editingMarkers) { _, on in if !on { try? context.save() } }
+        .onChange(of: player.chordsOn) { _, on in if !on { try? context.save() } }
         .onChange(of: scenePhase) { _, phase in
+            if phase != .active { try? context.save() }
             if phase == .active {
                 player.startNewGigIfStale()
                 runAutoBackup()
@@ -260,6 +266,8 @@ struct ContentView: View {
             // Skärmen släcks aldrig medan Potpurri är öppen.
             UIApplication.shared.isIdleTimerDisabled = true
             fixSongsImportedAsNotes()
+            SongCleanup.runOnce(in: context)
+            VideoCapture.shared.saveWaitingRecordings()
             player.startNewGigIfStale()
             runAutoBackup()
             syncWebLists()
@@ -316,6 +324,8 @@ struct ContentView: View {
             SongFileStore.delete(song.fileName)
             context.delete(song)
         }
+        // Notes, markeringar, streck, hopplinjer och ackord följer med låten.
+        SongCleanup.deleteAttachments(of: ids, in: context)
         try? context.save()
         player.songsToDelete = []
     }
