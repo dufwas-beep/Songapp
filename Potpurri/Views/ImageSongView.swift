@@ -27,7 +27,9 @@ struct ImageSongView: View {
         Group {
             if let image {
                 GeometryReader { proxy in
-                    let current = liveZoom ?? CGFloat(zoom ?? 1)
+                    // Utan sparad zoom syns hela bilden.
+                    let fit = PDFPagesView.fitZoom(for: image.size, in: proxy.size)
+                    let current = liveZoom ?? CGFloat(zoom ?? Double(fit))
                     ScrollView([.vertical, .horizontal]) {
                         Image(uiImage: image)
                             .resizable()
@@ -43,7 +45,7 @@ struct ImageSongView: View {
                             .onChanged { value in
                                 let start = zoomStart ?? current
                                 zoomStart = start
-                                liveZoom = min(max(start * value.magnification, 1), 3)
+                                liveZoom = min(max(start * value.magnification, min(fit, 1)), 3)
                             }
                             .onEnded { _ in
                                 if let liveZoom { onZoom?(Double(liveZoom)) }

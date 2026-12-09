@@ -67,6 +67,8 @@ struct SidebarView: View {
             .background(.bar)
         }
         .toolbar(.hidden, for: .navigationBar)
+        // I en smal spalt krymper texterna lite i stället för att brytas mitt i ord.
+        .minimumScaleFactor(0.7)
         .onAppear { if tab == .quiz && !quizOn { tab = .library } }
         .onChange(of: quizOn) { _, on in if !on && tab == .quiz { tab = .library } }
     }
@@ -130,7 +132,7 @@ private struct SidebarHeader: View {
                     .tracking(1.2)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                Text("av Duva Event")
+                Text("av Tuvi Noir")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

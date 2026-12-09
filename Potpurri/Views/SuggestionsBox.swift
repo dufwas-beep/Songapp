@@ -48,6 +48,9 @@ struct SuggestionsBox: View {
         } label: {
             Label(title, systemImage: systemImage)
                 .font(.footnote.weight(.semibold))
+                // En rad: texten krymper i stället för att brytas när spalten är smal.
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 36)
                 .foregroundStyle(isOn ? Color.black : Color.primary)
@@ -197,7 +200,6 @@ struct GigFooter: View {
     @Query private var songs: [Song]
     @Environment(Player.self) private var player
     @State private var confirming = false
-    @AppStorage(Feature.pause.key) private var pauseOn = true
     @AppStorage(Feature.ideas.key) private var ideasOn = true
 
     var body: some View {
@@ -220,20 +222,6 @@ struct GigFooter: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .fixedSize()
-            // Paus: skärmsläckaren med skivan.
-            if pauseOn {
-                Button {
-                    withAnimation(.easeIn(duration: 0.4)) { player.screensaverOn = true }
-                } label: {
-                    Image(systemName: "cup.and.saucer")
-                        .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.circle)
-                .guideSpot(.pause)
-                .accessibilityLabel("Paus – skärmsläckare")
-            }
             // Idélådan: låtförslag, saker att köpa, testa …
             if ideasOn {
                 Button {

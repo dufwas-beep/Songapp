@@ -3,7 +3,7 @@ import Foundation
 /// Delar av appen som går att stänga av under kugghjulet (Funktioner), så att appen
 /// blir så ren man vill. Allt är på från början.
 enum Feature: String, CaseIterable, Identifiable {
-    case next, quiz, spotify, soundboard, drawer, timer, record, pause, ideas
+    case next, quiz, spotify, soundboard, drawer, timer, record, ideas
     case notes, pen, markers, chords
 
     var id: Self { self }
@@ -20,7 +20,6 @@ enum Feature: String, CaseIterable, Identifiable {
         case .drawer: "Lådan"
         case .timer: "Timer"
         case .record: "Rec (filma)"
-        case .pause: "Paus (skärmsläckare)"
         case .ideas: "Idélådan"
         case .notes: "Notes"
         case .pen: "Penna och markering"
@@ -38,7 +37,6 @@ enum Feature: String, CaseIterable, Identifiable {
         case .drawer: "tray"
         case .timer: "timer"
         case .record: "record.circle"
-        case .pause: "cup.and.saucer"
         case .ideas: "lightbulb"
         case .notes: "note.text"
         case .pen: "highlighter"

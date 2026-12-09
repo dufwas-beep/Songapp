@@ -31,6 +31,8 @@ struct ColorColumnsHeader: View {
             } label: {
                 Label(colorMode ? "Klar" : "Markera", systemImage: colorMode ? "checkmark" : "checkmark.circle")
                     .font(.footnote.weight(.medium))
+                    .lineLimit(1)
+                    .fixedSize()
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)

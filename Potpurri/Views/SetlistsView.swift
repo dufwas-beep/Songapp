@@ -71,12 +71,16 @@ struct SetlistsView: View {
             HStack {
                 Text("Alla låtlistor")
                     .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Spacer()
                 Button {
                     nameDraft = ""
                     naming = .create
                 } label: {
                     Label("Ny lista", systemImage: "plus")
+                        .lineLimit(1)
+                        .fixedSize()
                 }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)

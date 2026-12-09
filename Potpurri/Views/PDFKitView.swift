@@ -6,6 +6,8 @@ import UIKit
 /// Sidorna ritas till bilder i skärmens upplösning och sparas på iPaden, så att låten
 /// syns direkt och skarp i stället för suddig först.
 /// Zoomen (nyp) sparas i förhållande till "hela bredden" och återställs nästa gång.
+/// Utan sparad zoom visas hela första sidan (hela texten syns). Nyp ut går ända dit,
+/// även när PDF:en har ett annat format än skärmen.
 struct PDFPagesView: View {
     let url: URL
     var zoom: Double?
@@ -36,7 +38,8 @@ struct PDFPagesView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let current = liveZoom ?? CGFloat(zoom ?? 1)
+            let fit = Self.fitZoom(for: sizes.first, in: proxy.size)
+            let current = liveZoom ?? CGFloat(zoom ?? Double(fit))
             let width = max(proxy.size.width * current, 1)
             let pageWidth = max(width - 2 * Self.sideMargin, 1)
             ScrollView([.vertical, .horizontal]) {
@@ -70,7 +73,7 @@ struct PDFPagesView: View {
                     .onChanged { value in
                         let start = zoomStart ?? current
                         zoomStart = start
-                        liveZoom = min(max(start * value.magnification, 1), 3)
+                        liveZoom = min(max(start * value.magnification, min(fit, 1)), 3)
                     }
                     .onEnded { _ in
                         if let liveZoom { onZoom?(Double(liveZoom)) }
@@ -79,8 +82,8 @@ struct PDFPagesView: View {
                     }
             )
             // Ritas om i högre upplösning när man har zoomat in.
-            .task(id: PDFPageRenderer.pixelWidth(proxy.size.width * CGFloat(zoom ?? 1), scale: displayScale)) {
-                let pixels = PDFPageRenderer.pixelWidth(proxy.size.width * CGFloat(zoom ?? 1), scale: displayScale)
+            .task(id: PDFPageRenderer.pixelWidth(proxy.size.width * max(CGFloat(zoom ?? 1), 1), scale: displayScale)) {
+                let pixels = PDFPageRenderer.pixelWidth(proxy.size.width * max(CGFloat(zoom ?? 1), 1), scale: displayScale)
                 // Nästa låt ritas i förväg i samma storlek (utan zoom).
                 guard proxy.size.width > 10 else { return }
                 PDFPageRenderer.shared.preferredWidth = max(PDFPageRenderer.shared.preferredWidth, PDFPageRenderer.pixelWidth(proxy.size.width, scale: displayScale))
@@ -96,6 +99,15 @@ struct PDFPagesView: View {
                 }
             }
         }
+    }
+}
+
+extension PDFPagesView {
+    /// Zoomen där hela sidan får plats på höjden (högst 1 = hela bredden).
+    static func fitZoom(for page: CGSize?, in view: CGSize) -> CGFloat {
+        guard let page, page.width > 0, page.height > 0, view.width > 0, view.height > 0 else { return 1 }
+        let pageWidth = (view.height - pageGap) * page.width / page.height
+        return min(1, max(0.3, (pageWidth + 2 * sideMargin) / view.width))
     }
 }
 

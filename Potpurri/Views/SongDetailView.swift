@@ -723,7 +723,6 @@ struct SongSheetView: View {
             // Zoomen sparas per låt och återställs när låten öppnas igen.
             PDFPagesView(url: song.fileURL, zoom: song.pdfZoom, onZoom: saveZoom, onScrollView: onScrollView)
                 .onAppear { player.markSwitchViewBuilt() }
-                .modifier(StageInvert())
         } else {
             ImageSongView(url: song.fileURL, zoom: song.pdfZoom, onZoom: saveZoom, onScrollView: onScrollView)
                 .onAppear { player.markSwitchViewBuilt() }
@@ -732,8 +731,9 @@ struct SongSheetView: View {
     }
 }
 
-/// Scenläge: PDF:er och bilder visas med ljus text på mörk botten (färgerna behåller
-/// ungefär sin ton), så att låtbladet inte lyser vitt i en mörk lokal.
+/// Scenläge: bilder visas med ljus text på mörk botten (färgerna behåller ungefär sin
+/// ton), så att låtbladet inte lyser vitt i en mörk lokal. PDF:er gör det redan i mörkt
+/// läge, som scenläget alltid använder.
 struct StageInvert: ViewModifier {
     @AppStorage("stageMode") private var stageMode = false
 

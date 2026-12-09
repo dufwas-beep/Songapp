@@ -42,7 +42,7 @@ struct SettingsView: View {
     @State private var autoLast = AutoBackup.lastBackup
     @State private var confirmsRemoveTestSongs = false
     @AppStorage("appearance") private var appearance = Appearance.system
-    @AppStorage("grayTone") private var grayTone = Theme.defaultTone
+    @AppStorage("themeHue") private var themeHue = Theme.defaultHue
     @AppStorage("showsSwitchTimer") private var showsSwitchTimer = false
     @Query private var songs: [Song]
 
@@ -56,11 +56,15 @@ struct SettingsView: View {
                         ForEach(Appearance.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    if appearance == .gray {
-                        HStack {
-                            Text("Mörkare")
-                            Slider(value: $grayTone, in: 0.18...0.42)
-                            Text("Ljusare")
+                    if appearance == .colorful {
+                        // Välj färg: reglaget går runt hela färghjulet.
+                        HStack(spacing: 12) {
+                            Text("Färg")
+                            Slider(value: $themeHue, in: 0...1)
+                                .tint(Color(hue: themeHue, saturation: 0.8, brightness: 0.9))
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(Theme.background(themeHue))
+                                .frame(width: 44, height: 28)
                         }
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -194,6 +198,15 @@ struct SettingsView: View {
                     Text("Testlåtarna heter ”Testlåt …” och kan tas bort här när du har provat.")
                 }
                 .disabled(player.isLocked)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // Vem som gjort appen, och vilken version det är.
+                let info = Bundle.main.infoDictionary
+                Text("Potpurri \(info?["CFBundleShortVersionString"] as? String ?? "") (\(info?["CFBundleVersion"] as? String ?? "")) · gjord av Tuvi Noir")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
             }
             .themedBackground()
             .navigationTitle("Inställningar")

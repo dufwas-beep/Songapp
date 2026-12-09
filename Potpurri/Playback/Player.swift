@@ -83,8 +83,6 @@ final class Player {
     var lotteryHighlight: UUID?
     /// Ökar vid dubbeltryck på LP:n – duvan flyger.
     var doveFlights = 0
-    /// Skärmsläckaren (pausen) visas.
-    var screensaverOn = false
     /// Idélådan är öppen. Visas från ContentView – raden längst ner i sidospalten döljs
     /// medan tangentbordet är uppe och kan därför inte hålla i rutan.
     var ideasOpen = false

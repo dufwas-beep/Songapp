@@ -527,6 +527,23 @@ Användarens lista från genomgången, i paket. ✅ = klart.
 - ✅ Under kugghjulet: en avdelning där man stänger av funktioner man inte använder (t.ex. soundboard, Spotify, Lådan, ackord, hopplinjer, timer), så att appen blir så ren man vill.
 - ✅ Egen idélåda (glödlampan bredvid Ny spelning): skriv fritt (låtförslag man fått, saker att köpa som kablar, något att testa, förbättringar för appen). Varje rad sorteras automatiskt i kategorier: Att köpa, Att repa in, Att testa, Att komma ihåg, Appen. Läggs in när det passar.
 
+**Lista 2026-12-09 (användaren + genomgång av två subagenter)**
+- ✅ Datasäkerhet: notes/markeringar/streck/hopplinjer/ackord följer med låten när den tas bort (och den tas bort ur quizen); gammalt som blivit kvar rensades en gång. Engångsrensning av alla markeringar, streck och notes (på begäran). Återställning packar upp till tillfällig mapp först och avbryter innan något tas bort. Idélådan, var man var i låten och extrabanken följer med i säkerhetskopian. Kopian kodas/skrivs i bakgrunden; fel i stället för krasch över 4 GB. Film som inte kunde sparas i Bilder sparas undan och sparas nästa start. Markeringar/streck sparas direkt; allt sparas när man slutar rita och när appen läggs undan.
+- ✅ Prestanda: låtlistans kolumner en gång per ritning; quiz-frågan sparas per titel.
+- ✅ Scen: svep tar aldrig bort (biblioteket frågar först); pedalen får fokus tillbaka efter tangentbord/rutor/lådan; Nästa fortsätter i listan efter ett förslag (Förra går tillbaka); nya webblistor som banner.
+- ✅ Pedalen byter inte låt direkt: första trycket visar nästa låt (och "PAUS – SET 2 BÖRJAR" vid setgräns), nästa tryck byter (eller tryck på rutan). Raden överst: "Set 1 · 4/12 · Linje 2/5". Större Förra/Nästa, mer avstånd till Rec.
+- ✅ Autoscroll: nedräkning 3-2-1 (tryck igen = avbryt), − / + för farten (50–200 %) medan den går, Enter eller A på pedalen startar/pausar.
+- ✅ Scenläge (månen i raden överst): alltid mörkt; bilder visas inverterade (PDF:er gör det redan i mörkt läge).
+- ✅ Lådan hackade: innehållet är en egen vy och skuggan bara i kanten.
+- ✅ Smal spalt: knappar och rubriker krymper i stället för att brytas.
+- ✅ Soundboard: längden på varje klipp (kvar-tid medan det spelar); utfällbar Extra-bank (håll in ett ljud → Flytta till Extra).
+- ✅ Skärmsläckaren och kaffekoppen borttagna.
+- ✅ Hela låten syns som standard (PDF, bild, text) om man inte zoomat själv; nyp ut går ända dit även när PDF:en har ett annat format.
+- ✅ Lägg till låtar i en låtlista med flera set: välj "Läggs sist i Set N" (från början sista setet).
+- ✅ Grått läge ersatt av Färgglatt (färgad bakgrund, färgen väljs med ett reglage).
+- ✅ Gjord av Tuvi Noir (under loggan och längst ner i inställningarna).
+- Ej valt: förhandsrutan vid scenlås, fler knappar låsta i scenlåset.
+
 **Senare – App Store (avvaktar)**
 - ✅ Betalt utvecklarkonto (team "Jonny Andersson"). Kvar: Team ID in i projektet, delningstillägget för Anteckningar (App Group).
 - ✅ TestFlight via Xcode Cloud: arbetsflödet "Default" arkiverar main och skickar till den interna gruppen "Jag"; byggnumret sätts av Xcode Cloud. Startar vid varje push till main (25 bygg-timmar/månad ingår) – rena dokumentändringar committas med [ci skip].

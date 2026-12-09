@@ -273,62 +273,6 @@ struct ImportArm: View {
     }
 }
 
-/// Skärmsläckaren i pauserna: skivan snurrar sakta mitt på svart botten. Tryck var som
-/// helst – skivan snurrar fort, krymper och lägger sig på loggans plats uppe till vänster.
-struct ScreensaverView: View {
-    let onClose: () -> Void
-    @State private var started = Date()
-    @State private var leaving: Date?
-    private static let exitDuration = 0.75
-    /// Grader per sekund – en lugn snurr.
-    private static let speed = 40.0
-
-    var body: some View {
-        GeometryReader { proxy in
-            TimelineView(.animation) { timeline in
-                let now = timeline.date
-                let raw = leaving.map { min(1, now.timeIntervalSince($0) / Self.exitDuration) } ?? 0
-                // Snabbt i början, mjukt in på plats.
-                let exit = 1 - pow(1 - raw, 3)
-                let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2 - 30)
-                let recordSize = min(proxy.size.width, proxy.size.height) * 0.5
-                let home = CGPoint(x: 39, y: 52)
-                let spin = now.timeIntervalSince(started) * Self.speed + exit * 1080
-                ZStack {
-                    Color.black
-                        .opacity(1 - exit)
-                    VectorRecord(angle: spin)
-                        .frame(width: recordSize, height: recordSize)
-                        .shadow(color: .black.opacity(0.5), radius: 10, y: 4)
-                        .scaleEffect(1 - (1 - 46 / recordSize) * exit)
-                        .position(
-                            x: center.x + (home.x - center.x) * exit,
-                            y: center.y + (home.y - center.y) * exit
-                        )
-                    Text(now, format: Date.FormatStyle(locale: Locale(identifier: "sv_SE")).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-                        .font(.system(size: 54, weight: .light))
-                        .monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.7))
-                        .position(x: center.x, y: center.y + recordSize * 0.5 + 100)
-                        .opacity(1 - min(1, exit * 3))
-                }
-            }
-        }
-        .ignoresSafeArea()
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard leaving == nil else { return }
-            leaving = Date()
-            Task {
-                try? await Task.sleep(for: .seconds(Self.exitDuration))
-                onClose()
-            }
-        }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("Skärmsläckare. Tryck för att fortsätta.")
-    }
-}
-
 /// Potpurri-skivan ritad som vektorgrafik – skarp i alla storlekar. Etiketten snurrar
 /// (`angle`); spåren och ljusreflexen står still, som på en riktig skiva.
 struct VectorRecord: View {

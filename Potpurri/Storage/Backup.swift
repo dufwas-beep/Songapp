@@ -42,7 +42,7 @@ enum Backup {
     struct StrokeData: Codable { var id: UUID, songID: UUID, colorHex: String, lineWidth: Double, points: [Double], created: Date }
     struct MarkerData: Codable { var id: UUID, songID: UUID, y: Double, number: Int }
     struct ChordData: Codable { var id: UUID, songID: UUID, root: Int, quality: String, bass: Int?, x: Double, y: Double, groupID: UUID?, flats: Bool? }
-    struct SoundData: Codable { var id: UUID, name: String, colorHex: String, fileName: String, order: Int, trimStart: Double, trimEnd: Double, volumeDB: Double }
+    struct SoundData: Codable { var id: UUID, name: String, colorHex: String, fileName: String, order: Int, trimStart: Double, trimEnd: Double, volumeDB: Double, extra: Bool? = nil }
     struct LogData: Codable { var id: UUID, name: String, started: Date, entries: [GigLog.Entry] }
 
     // MARK: Spara
@@ -74,7 +74,7 @@ enum Backup {
         content.strokes = try context.fetch(FetchDescriptor<InkStroke>()).filter { belongs($0.songID) }.map { StrokeData(id: $0.id, songID: $0.songID, colorHex: $0.colorHex, lineWidth: $0.lineWidth, points: $0.points, created: $0.created) }
         content.markers = try context.fetch(FetchDescriptor<JumpMarker>()).filter { belongs($0.songID) }.map { MarkerData(id: $0.id, songID: $0.songID, y: $0.y, number: $0.number) }
         content.chords = try context.fetch(FetchDescriptor<ChordStamp>()).filter { belongs($0.songID) }.map { ChordData(id: $0.id, songID: $0.songID, root: $0.root, quality: $0.quality, bass: $0.bass, x: $0.x, y: $0.y, groupID: $0.groupID, flats: $0.flats) }
-        content.sounds = sounds.map { SoundData(id: $0.id, name: $0.name, colorHex: $0.colorHex, fileName: $0.fileName, order: $0.order, trimStart: $0.trimStart, trimEnd: $0.trimEnd, volumeDB: $0.volumeDB) }
+        content.sounds = sounds.map { SoundData(id: $0.id, name: $0.name, colorHex: $0.colorHex, fileName: $0.fileName, order: $0.order, trimStart: $0.trimStart, trimEnd: $0.trimEnd, volumeDB: $0.volumeDB, extra: $0.extra) }
         if only == nil { content.logs = try context.fetch(FetchDescriptor<GigLog>()).map { LogData(id: $0.id, name: $0.name, started: $0.started, entries: $0.entries) } }
         if only == nil { content.ideas = try context.fetch(FetchDescriptor<Idea>()).map { IdeaData(id: $0.id, text: $0.text, categoryRaw: $0.categoryRaw, created: $0.created, done: $0.done) } }
 
@@ -272,6 +272,7 @@ enum Backup {
         for item in content.sounds {
             let sound = SoundClip(name: item.name, fileName: item.fileName, order: item.order, colorHex: item.colorHex)
             sound.id = item.id; sound.trimStart = item.trimStart; sound.trimEnd = item.trimEnd; sound.volumeDB = item.volumeDB
+            sound.extra = item.extra ?? false
             context.insert(sound)
         }
         for item in content.ideas ?? [] {

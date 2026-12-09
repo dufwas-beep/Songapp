@@ -151,6 +151,8 @@ final class SoundClip {
     var trimEnd: Double = 0
     /// Volym i dB, −12 … +6.
     var volumeDB: Double = 0
+    /// Ligger i den utfällbara extrabanken (ljud man bara använder ibland).
+    var extra: Bool = false
 
     init(name: String, fileName: String, order: Int, colorHex: String) {
         self.id = UUID()

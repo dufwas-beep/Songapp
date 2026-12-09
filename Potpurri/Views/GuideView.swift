@@ -62,9 +62,6 @@ struct GuideChooser: View {
         GuidePage(symbol: "play.circle", title: "Spotify",
                   text: "Spela, pausa och byt låt i Spotify mellan numren. Håll in för att logga in.",
                   spot: .spotify),
-        GuidePage(symbol: "cup.and.saucer", title: "Paus",
-                  text: "Koppen startar skärmsläckaren i pauserna. Tryck på skärmen för att fortsätta.",
-                  spot: .pause),
         GuidePage(symbol: "lightbulb", title: "Idélådan",
                   text: "Skriv upp låtförslag, saker att köpa, något att testa eller förbättringar för appen. Allt sorteras automatiskt.",
                   spot: .ideas),
@@ -123,16 +120,19 @@ struct GuideChooser: View {
     }
 }
 
-/// Utseende: följ iPaden, eller alltid ljust, grått eller mörkt.
+/// Utseende: följ iPaden, eller alltid ljust, färgglatt eller mörkt.
+/// (Det färgglada läget hette förut Grått – därav rawValue "gray", så att valet finns kvar.)
 enum Appearance: String, CaseIterable, Identifiable {
-    case system, light, gray, dark
+    case system, light
+    case colorful = "gray"
+    case dark
     var id: Self { self }
 
     var title: String {
         switch self {
         case .system: "Automatiskt"
         case .light: "Ljust"
-        case .gray: "Grått"
+        case .colorful: "Färgglatt"
         case .dark: "Mörkt"
         }
     }
@@ -141,58 +141,71 @@ enum Appearance: String, CaseIterable, Identifiable {
         switch self {
         case .system: nil
         case .light: .light
-        case .gray, .dark: .dark
+        case .colorful, .dark: .dark
         }
     }
 }
 
-/// Grått tema: samma som mörkt läge (ljus text och ljusa symboler) men med grå
-/// bakgrunder i stället för svarta. Gråtonen väljs under kugghjulet.
+/// Färgglatt tema: som mörkt läge (ljus text) men med en färgstark bakgrund som glider
+/// mellan två närliggande färger. Färgen väljs under kugghjulet.
 enum Theme {
-    static let defaultTone = 0.3
+    /// Färgtonen (0–1 runt färghjulet). Lila från början.
+    static let defaultHue = 0.78
 
-    static func background(_ tone: Double) -> Color { Color(white: tone) }
+    static func background(_ hue: Double) -> LinearGradient {
+        LinearGradient(
+            colors: [
+                Color(hue: hue, saturation: 0.75, brightness: 0.32),
+                Color(hue: (hue + 0.08).truncatingRemainder(dividingBy: 1), saturation: 0.8, brightness: 0.22)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
     /// Rutor ovanpå bakgrunden (t.ex. Next-rutan) – lite ljusare.
-    static func raised(_ tone: Double) -> Color { Color(white: tone + 0.08) }
+    static func raised(_ hue: Double) -> Color {
+        Color(hue: hue, saturation: 0.6, brightness: 0.4)
+    }
 }
 
-/// Grå bakgrund bakom en vy och dess listor när det gråa temat är valt.
+/// Färgglad bakgrund bakom en vy och dess listor när det färgglada temat är valt.
 struct ThemedBackground: ViewModifier {
     @AppStorage("appearance") private var appearance = Appearance.system
-    @AppStorage("grayTone") private var grayTone = Theme.defaultTone
+    @AppStorage("themeHue") private var themeHue = Theme.defaultHue
 
     func body(content: Content) -> some View {
-        if appearance == .gray {
+        if appearance == .colorful {
             content
                 .scrollContentBackground(.hidden)
-                .background(Theme.background(grayTone).ignoresSafeArea())
+                .background(Theme.background(themeHue).ignoresSafeArea())
         } else {
             content
         }
     }
 }
 
-/// Bakgrunden för en ruta (t.ex. Next-rutan): ljusgrå i ljust läge, ljusare grå i grått.
+/// Bakgrunden för en ruta (t.ex. Next-rutan): ljusgrå i ljust läge, ljusare färg i färgglatt.
 struct ThemedBox: ViewModifier {
     var cornerRadius: CGFloat = 14
     @AppStorage("appearance") private var appearance = Appearance.system
-    @AppStorage("grayTone") private var grayTone = Theme.defaultTone
+    @AppStorage("themeHue") private var themeHue = Theme.defaultHue
 
     func body(content: Content) -> some View {
         content.background(
-            appearance == .gray ? Theme.raised(grayTone) : Color(.secondarySystemBackground),
+            appearance == .colorful ? Theme.raised(themeHue) : Color(.secondarySystemBackground),
             in: RoundedRectangle(cornerRadius: cornerRadius)
         )
     }
 }
 
-/// Bakgrunden för en panel (lådan, ljudpanelen): som vanligt, eller grå i grått tema.
+/// Bakgrunden för en panel (lådan, ljudpanelen): som vanligt, eller färgad i färgglatt tema.
 struct ThemedPanel: ViewModifier {
     @AppStorage("appearance") private var appearance = Appearance.system
-    @AppStorage("grayTone") private var grayTone = Theme.defaultTone
+    @AppStorage("themeHue") private var themeHue = Theme.defaultHue
 
     func body(content: Content) -> some View {
-        content.background(appearance == .gray ? Theme.raised(grayTone) : Color(.systemBackground))
+        content.background(appearance == .colorful ? Theme.raised(themeHue) : Color(.systemBackground))
     }
 }
 

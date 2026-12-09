@@ -7,26 +7,27 @@ import SwiftUI
 struct DrawerView: View {
     let width: CGFloat
     @Environment(Player.self) private var player
-    @Environment(\.modelContext) private var context
-    @Query private var songs: [Song]
-
     @State private var dragOffset: CGFloat = 0
     @State private var targeted = false
-    @State private var writingNote = false
-
-    private var item: Song? {
-        guard let id = player.drawerSongID else { return nil }
-        return songs.first { $0.id == id }
-    }
 
     var body: some View {
         HStack(spacing: 0) {
             handle
-            content
+            // Innehållet är en egen vy: medan lådan dras ändras bara förskjutningen, och
+            // låten i lådan ritas inte om för varje bildruta (det var det som hackade).
+            DrawerContent(targeted: targeted)
                 .frame(width: width)
                 .themedPanel()
                 .overlay(alignment: .leading) { Divider() }
-                .shadow(color: .black.opacity(player.drawerOpen ? 0.18 : 0), radius: 12, x: -4)
+                // En mjuk skugga i kanten i stället för en skugga runt hela panelen,
+                // som var tung att räkna om medan lådan rörde sig.
+                .background(alignment: .leading) {
+                    LinearGradient(colors: [.black.opacity(0.18), .clear], startPoint: .trailing, endPoint: .leading)
+                        .frame(width: 14)
+                        .offset(x: -14)
+                        .opacity(player.drawerOpen ? 1 : 0)
+                        .allowsHitTesting(false)
+                }
         }
         // Stängd: bara handtaget syns i kanten. Under drag följer lådan fingret.
         .offset(x: min(max((player.drawerOpen ? 0 : width) + dragOffset, 0), width))
@@ -36,9 +37,6 @@ struct DrawerView: View {
             put(id)
             return true
         } isTargeted: { targeted = $0 }
-        .sheet(isPresented: $writingNote) {
-            if let item { DrawerNoteEditor(song: item) }
-        }
     }
 
     /// "song:<uuid>" → låtens id.
@@ -80,8 +78,21 @@ struct DrawerView: View {
             .accessibilityLabel(player.drawerOpen ? "Stäng lådan" : "Öppna lådan")
     }
 
-    @ViewBuilder
-    private var content: some View {
+}
+
+/// Det som ligger i lådan: rubriken, det gula fältet och låten.
+private struct DrawerContent: View {
+    let targeted: Bool
+    @Environment(Player.self) private var player
+    @Query private var songs: [Song]
+    @State private var writingNote = false
+
+    private var item: Song? {
+        guard let id = player.drawerSongID else { return nil }
+        return songs.first { $0.id == id }
+    }
+
+    var body: some View {
         VStack(spacing: 0) {
             HStack {
                 Text("LÅDAN")
@@ -120,6 +131,9 @@ struct DrawerView: View {
                     description: Text("Dra hit en låt eller anteckning från listan, eller håll in den och välj \"Lägg i lådan\".")
                 )
             }
+        }
+        .sheet(isPresented: $writingNote) {
+            if let item { DrawerNoteEditor(song: item) }
         }
     }
 

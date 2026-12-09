@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
@@ -14,6 +15,11 @@ struct SoundboardColumn: View {
     @State private var editingClip: SoundClip?
     @State private var importing = false
     @State private var ordering = false
+    /// Extrabanken (ljud man bara använder ibland) är utfälld.
+    @AppStorage("soundboardExtraOpen") private var extraOpen = false
+
+    private var mainClips: [SoundClip] { clips.filter { !$0.extra } }
+    private var extraClips: [SoundClip] { clips.filter(\.extra) }
 
     static let width: CGFloat = 124
 
@@ -38,25 +44,41 @@ struct SoundboardColumn: View {
             }
             ScrollView {
                 VStack(spacing: 8) {
-                    ForEach(clips) { clip in
-                        SoundButton(clip: clip, progress: engine.progress[clip.id], editing: editing) {
-                            if editing { editingClip = clip } else { engine.toggle(clip) }
+                    ForEach(mainClips) { clip in
+                        soundButton(clip)
+                    }
+                    // Extrabanken: fälls ut med rubriken.
+                    if !extraClips.isEmpty || editing {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) { extraOpen.toggle() }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text("EXTRA")
+                                    .font(.caption2.weight(.bold))
+                                    .tracking(1)
+                                Text("\(extraClips.count)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                Spacer(minLength: 0)
+                                Image(systemName: extraOpen ? "chevron.up" : "chevron.down")
+                                    .font(.caption2.weight(.bold))
+                            }
+                            .padding(.horizontal, 6)
+                            .frame(minHeight: 32)
+                            .contentShape(Rectangle())
                         }
-                        // Håll in ett ljud: redigera eller ta bort direkt.
-                        .contextMenu {
-                            if !player.isLocked {
-                                Button {
-                                    editingClip = clip
-                                } label: {
-                                    Label("Redigera", systemImage: "slider.horizontal.3")
-                                }
-                                Button(role: .destructive) {
-                                    engine.stop(clip.id)
-                                    SongFileStore.delete(clip.fileName)
-                                    context.delete(clip)
-                                } label: {
-                                    Label("Ta bort ljudet", systemImage: "trash")
-                                }
+                        .buttonStyle(.plain)
+                        .padding(.top, 4)
+                        .accessibilityLabel(extraOpen ? "Fäll ihop extraljuden" : "Visa extraljuden")
+                        if extraOpen {
+                            ForEach(extraClips) { clip in
+                                soundButton(clip)
+                            }
+                            if extraClips.isEmpty {
+                                Text("Håll in ett ljud och välj \"Flytta till Extra\".")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
                             }
                         }
                     }
@@ -107,6 +129,35 @@ struct SoundboardColumn: View {
         }
     }
 
+    private func soundButton(_ clip: SoundClip) -> some View {
+        SoundButton(clip: clip, progress: engine.progress[clip.id], editing: editing) {
+            if editing { editingClip = clip } else { engine.toggle(clip) }
+        }
+        // Håll in ett ljud: redigera, flytta mellan bankerna eller ta bort.
+        .contextMenu {
+            if !player.isLocked {
+                Button {
+                    editingClip = clip
+                } label: {
+                    Label("Redigera", systemImage: "slider.horizontal.3")
+                }
+                Button {
+                    clip.extra.toggle()
+                    try? context.save()
+                } label: {
+                    Label(clip.extra ? "Flytta till huvudbanken" : "Flytta till Extra", systemImage: clip.extra ? "arrow.up.square" : "arrow.down.square")
+                }
+                Button(role: .destructive) {
+                    engine.stop(clip.id)
+                    SongFileStore.delete(clip.fileName)
+                    context.delete(clip)
+                } label: {
+                    Label("Ta bort ljudet", systemImage: "trash")
+                }
+            }
+        }
+    }
+
     /// Ljudfiler från Filer (mp3, m4a, wav, aiff …) kopieras in i appen.
     private func importSounds(_ urls: [URL]) {
         var order = (clips.map(\.order).max() ?? -1) + 1
@@ -127,6 +178,8 @@ private struct SoundButton: View {
     let progress: Double?
     let editing: Bool
     let action: () -> Void
+    /// Hur långt klippet är (med start och slut), i sekunder.
+    @State private var length: Double?
 
     var body: some View {
         Button(action: action) {
@@ -166,6 +219,23 @@ private struct SoundButton: View {
                 }
             }
             .frame(height: 64)
+            // Längden uppe till vänster – medan klippet spelar: hur mycket som är kvar.
+            .overlay(alignment: .topLeading) {
+                if let length {
+                    let shown = progress.map { length * (1 - $0) } ?? length
+                    Text(Self.format(shown))
+                        .font(.system(size: 10, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(.black.opacity(0.75))
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(.white.opacity(0.55), in: Capsule())
+                        .padding(4)
+                }
+            }
+            .task(id: "\(clip.fileName)-\(clip.trimStart)-\(clip.trimEnd)") {
+                length = await ClipLength.seconds(for: clip.fileURL, start: clip.trimStart, end: clip.trimEnd)
+            }
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(progress != nil ? Color.black : .clear, lineWidth: 4))
             .overlay(alignment: .topTrailing) {
                 if editing {
@@ -370,5 +440,32 @@ private struct SoundOrderSheet: View {
                 }
             }
         }
+    }
+}
+
+/// Klippens längd läses ur ljudfilen en gång och sparas i minnet.
+@MainActor
+enum ClipLength {
+    private static var fileLengths: [URL: Double] = [:]
+
+    static func seconds(for url: URL, start: Double, end: Double) async -> Double? {
+        let full: Double
+        if let known = fileLengths[url] {
+            full = known
+        } else {
+            guard let duration = try? await AVURLAsset(url: url).load(.duration) else { return nil }
+            full = duration.seconds
+            guard full.isFinite, full > 0 else { return nil }
+            fileLengths[url] = full
+        }
+        let stop = end > 0 ? min(end, full) : full
+        return max(0, stop - max(0, start))
+    }
+}
+
+extension SoundButton {
+    static func format(_ seconds: Double) -> String {
+        let total = Int(seconds.rounded(.up))
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 }

@@ -247,6 +247,7 @@ struct SetlistDetailView: View {
             Text(setlist.name)
                 .font(.headline)
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Spacer(minLength: 4)
             if !player.isLocked {
                 editButtons
@@ -263,6 +264,8 @@ struct SetlistDetailView: View {
             try? context.save()
         } label: {
             Text("+ Set")
+                .lineLimit(1)
+                .fixedSize()
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)
@@ -270,6 +273,8 @@ struct SetlistDetailView: View {
             showAddSongs = true
         } label: {
             Text("+ Låtar")
+                .lineLimit(1)
+                .fixedSize()
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)

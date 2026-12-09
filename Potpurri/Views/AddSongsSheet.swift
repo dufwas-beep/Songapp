@@ -8,7 +8,11 @@ struct AddSongsSheet: View {
     /// Låtar som redan finns (visas gråa men går ändå att välja).
     let existing: [UUID]
     let onAdd: ([UUID]) -> Void
+    /// Låtlistan (för att välja vilket set låtarna hamnar i), nil för quiz.
+    private var setlist: Setlist?
     @Query private var songs: [Song]
+    /// Setet låtarna läggs sist i (1 …). Från början det sista.
+    @State private var targetSet = 1
 
     init(title: String, existing: [UUID], onAdd: @escaping ([UUID]) -> Void) {
         self.title = title
@@ -17,10 +21,38 @@ struct AddSongsSheet: View {
     }
 
     init(setlist: Setlist) {
-        self.init(title: "Lägg till i \(setlist.name)", existing: setlist.songIDs) { ids in
-            setlist.songIDs.append(contentsOf: ids)
-            try? setlist.modelContext?.save()
+        self.init(title: "Lägg till i \(setlist.name)", existing: setlist.songIDs) { _ in }
+        self.setlist = setlist
+    }
+
+    /// Antal set i låtlistan (minst 1).
+    private var setCount: Int {
+        guard let setlist else { return 1 }
+        var count = 1
+        for (index, item) in setlist.items.enumerated() where item == .setBreak && index > 0 { count += 1 }
+        return count
+    }
+
+    /// Lägger låtarna sist i det valda setet.
+    private func add(_ ids: [UUID]) {
+        guard let setlist else {
+            onAdd(ids)
+            return
         }
+        var items = setlist.items
+        // Platsen före setgränsen som avslutar det valda setet (eller sist i listan).
+        var set = 1
+        var insertAt = items.count
+        for (index, item) in items.enumerated() where item == .setBreak && index > 0 {
+            if set == targetSet {
+                insertAt = index
+                break
+            }
+            set += 1
+        }
+        items.insert(contentsOf: ids.map { SetlistItem.song($0) }, at: insertAt)
+        setlist.items = items
+        try? setlist.modelContext?.save()
     }
 
     @State private var query = ""
@@ -69,11 +101,27 @@ struct AddSongsSheet: View {
             .listStyle(.plain)
             // Egen sökruta överst – den inbyggda syntes inte alltid i rutan.
             .safeAreaInset(edge: .top, spacing: 0) {
-                SearchField(text: $query, prompt: "Sök låt", focusOnAppear: true)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(.bar)
+                VStack(spacing: 8) {
+                    // Har listan flera set: välj tydligt vilket set låtarna hamnar i.
+                    if setCount > 1 {
+                        HStack(spacing: 10) {
+                            Text("Läggs sist i")
+                                .font(.subheadline.weight(.semibold))
+                            Picker("Set", selection: $targetSet) {
+                                ForEach(1...setCount, id: \.self) { number in
+                                    Text("Set \(number)").tag(number)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                        }
+                    }
+                    SearchField(text: $query, prompt: "Sök låt", focusOnAppear: true)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(.bar)
             }
+            .onAppear { targetSet = setCount }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -81,9 +129,9 @@ struct AddSongsSheet: View {
                     Button("Avbryt") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Lägg till \(selected.count)") {
+                    Button(setCount > 1 ? "Lägg till \(selected.count) i Set \(targetSet)" : "Lägg till \(selected.count)") {
                         // I bokstavsordning, oavsett i vilken ordning de kryssades i.
-                        onAdd(songs.sorted(by: Song.swedishOrder).map(\.id).filter(selected.contains))
+                        add(songs.sorted(by: Song.swedishOrder).map(\.id).filter(selected.contains))
                         dismiss()
                     }
                     .disabled(selected.isEmpty)

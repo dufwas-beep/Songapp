@@ -9,10 +9,13 @@ struct TextSongView: View {
     /// Zoomen medan man nyper; sparas på låten när man släpper.
     @State private var liveZoom: CGFloat?
     @State private var zoomStart: CGFloat?
+    /// Zoomen där hela låten får plats på höjden – räknas ut när låten visas första gången.
+    @State private var fitZoom: CGFloat?
     @Environment(\.modelContext) private var context
 
+    /// Utan sparad zoom krymps texten så att hela låten syns (se `fitZoom`).
     private var zoom: CGFloat {
-        liveZoom ?? CGFloat(song.pdfZoom ?? 1)
+        liveZoom ?? song.pdfZoom.map { CGFloat($0) } ?? fitZoom ?? 1
     }
 
     /// Anteckningar (quizmanus) visas med quizformateringen; allt annat som en låt.
@@ -40,6 +43,12 @@ struct TextSongView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background {
                     if let onScrollView { ScrollViewFinder(onFound: onScrollView) }
+                }
+                // Hela låten ska synas: är texten högre än skärmen krymps den (en gång).
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    guard song.pdfZoom == nil, fitZoom == nil, liveZoom == nil, height > 0 else { return }
+                    let available = geometry.size.height + 80
+                    fitZoom = height > available ? max(0.5, available / height) : 1
                 }
             }
             // Nyp med två fingrar för att zooma – sparas per låt.
