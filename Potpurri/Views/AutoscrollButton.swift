@@ -25,7 +25,7 @@ struct AutoscrollButton: View {
                     .font(.system(size: 34, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(Color.accentColor)
-                    .contentTransition(.numericText(countdown: true))
+                    .contentTransition(.numericText(countsDown: true))
             } else {
                 VStack(spacing: 2) {
                     Image(systemName: autoscroller.isRunning ? "pause.fill" : "arrow.down")

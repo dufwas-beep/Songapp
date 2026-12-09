@@ -73,7 +73,13 @@ struct ContentView: View {
         return song(order[index + step])
     }
 
+    // Delad i flera delar – som en enda lång kedja blev den för stor för kompilatorn.
     var body: some View {
+        withEnvironment(withSelectionEvents(withEvents(withPresentations(layout))))
+    }
+
+    /// Listorna och låten, med startanimationen, guiden och duvan ovanpå.
+    private var layout: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView(selection: $selection)
                 .themedBackground()
@@ -158,6 +164,11 @@ struct ContentView: View {
             PDFPageRenderer.shared.prepare(songs.filter { $0.kind == .pdf }.map(\.fileURL))
             await SearchIndexer.run(songs: songs, progress: player.indexing)
         }
+    }
+
+    /// Rutor, ark och meddelanden.
+    private func withPresentations<Content: View>(_ content: Content) -> some View {
+        content
         .alert("Byt namn på låten", isPresented: Binding(get: { player.renamingSongID != nil }, set: { if !$0 { player.renamingSongID = nil } })) {
             TextField("Namn", text: $renameDraft)
             Button("Avbryt", role: .cancel) {}
@@ -200,43 +211,6 @@ struct ContentView: View {
         } message: {
             Text(receivedMessage ?? "")
         }
-        // Scenläget är alltid mörkt.
-        .preferredColorScheme(stageMode ? .dark : appearance.colorScheme)
-        .environment(player)
-        .environment(colorCodes)
-        .environment(sounds)
-        .environment(spotify)
-        // Nästa dag (efter kl. 06) börjar en ny spelning av sig själv.
-        // Allt man ritat, flyttat och ändrat sparas när man slutar rita, stänger hopplinjerna
-        // eller ackorden, och när appen läggs undan.
-        .onChange(of: player.pen) { _, pen in if pen == .off { try? context.save() } }
-        .onChange(of: player.editingMarkers) { _, on in if !on { try? context.save() } }
-        .onChange(of: player.chordsOn) { _, on in if !on { try? context.save() } }
-        .onChange(of: scenePhase) { _, phase in
-            if phase != .active { try? context.save() }
-            if phase == .active {
-                player.startNewGigIfStale()
-                runAutoBackup()
-                syncWebLists()
-            }
-        }
-        .onChange(of: player.songsToDelete) { _, ids in
-            guard !ids.isEmpty else { return }
-            if ids.count == 1 {
-                deleteSongs(ids)
-            } else {
-                Task {
-                    // Testlåtarna: vänta tills inställningarna har stängts.
-                    try? await Task.sleep(for: .milliseconds(400))
-                    deleteSongs(ids)
-                }
-            }
-        }
-        .onChange(of: player.requestedSongID) { _, id in
-            guard let id else { return }
-            selection = song(id)
-            player.requestedSongID = nil
-        }
         // Lägg till låtar i ett quiz (rutan öppnas här, utanför låtvyn).
         .sheet(isPresented: Binding(get: { player.addingToQuizID != nil }, set: { if !$0 { player.addingToQuizID = nil } })) {
             if let quiz = song(player.addingToQuizID) {
@@ -268,6 +242,58 @@ struct ContentView: View {
             }
         }
         .animation(.easeOut(duration: 0.3), value: webListsMessage)
+    }
+
+    /// Utseendet och det alla vyer delar på.
+    private func withEnvironment<Content: View>(_ content: Content) -> some View {
+        content
+            // Scenläget är alltid mörkt.
+            .preferredColorScheme(stageMode ? .dark : appearance.colorScheme)
+            .environment(player)
+            .environment(colorCodes)
+            .environment(sounds)
+            .environment(spotify)
+    }
+
+    /// Det som händer när något ändras.
+    private func withEvents<Content: View>(_ content: Content) -> some View {
+        content
+        // Nästa dag (efter kl. 06) börjar en ny spelning av sig själv.
+        // Allt man ritat, flyttat och ändrat sparas när man slutar rita, stänger hopplinjerna
+        // eller ackorden, och när appen läggs undan.
+        .onChange(of: player.pen) { _, pen in if pen == .off { try? context.save() } }
+        .onChange(of: player.editingMarkers) { _, on in if !on { try? context.save() } }
+        .onChange(of: player.chordsOn) { _, on in if !on { try? context.save() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { try? context.save() }
+            if phase == .active {
+                player.startNewGigIfStale()
+                runAutoBackup()
+                syncWebLists()
+            }
+        }
+        .onChange(of: player.songsToDelete) { _, ids in
+            guard !ids.isEmpty else { return }
+            if ids.count == 1 {
+                deleteSongs(ids)
+            } else {
+                Task {
+                    // Testlåtarna: vänta tills inställningarna har stängts.
+                    try? await Task.sleep(for: .milliseconds(400))
+                    deleteSongs(ids)
+                }
+            }
+        }
+        .onChange(of: player.requestedSongID) { _, id in
+            guard let id else { return }
+            selection = song(id)
+            player.requestedSongID = nil
+        }
+    }
+
+    /// Låtbyten, hemknappen och starten.
+    private func withSelectionEvents<Content: View>(_ content: Content) -> some View {
+        content
         // Hemknappen: ingen låt vald = välkomstsidan med lyckohjulet.
         .onChange(of: player.homeRequests) {
             player.playingSuggestionID = nil
