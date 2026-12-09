@@ -58,10 +58,25 @@ struct LibraryView: View {
         isQuizTitle(song.title)
     }
 
+    /// Svaret sparas per titel – frågan ställs för varje låt i flera listor vid varje
+    /// uppritning (biblioteket, Next, Quiz-fliken), och textjämförelsen är inte gratis.
     static func isQuizTitle(_ title: String) -> Bool {
-        title.range(of: "quiz", options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        quizLock.lock()
+        if let known = quizTitles[title] {
+            quizLock.unlock()
+            return known
+        }
+        quizLock.unlock()
+        let answer = title.range(of: "quiz", options: [.caseInsensitive, .diacriticInsensitive]) != nil
             || title.range(of: "hls", options: .caseInsensitive) != nil
+        quizLock.lock()
+        quizTitles[title] = answer
+        quizLock.unlock()
+        return answer
     }
+
+    private static let quizLock = NSLock()
+    private static var quizTitles: [String: Bool] = [:]
 
     @AppStorage("sidebarTab") private var sidebarTab = SidebarView.SidebarTab.setlists
     @Query private var setlists: [Setlist]

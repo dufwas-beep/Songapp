@@ -94,6 +94,8 @@ struct SetlistDetailView: View {
 
         VStack(spacing: 0) {
             header
+            // Räknas en gång här, inte för varje rad (då gick varje rad igenom hela biblioteket).
+            let columns = self.columns
             ColorColumnsHeader(colorMode: $colorMode, columns: columns, trailing: trailing, filter: $categoryFilter) { index in
                 applyColor(index, to: songs.filter { checked.contains($0.id) })
             }
@@ -147,7 +149,7 @@ struct SetlistDetailView: View {
                             .background(Self.tint(for: 1))
                     }
                     ForEach(shownRows) { row in
-                        rowView(row, songsByID: songsByID, counts: counts, trailing: trailing)
+                        rowView(row, songsByID: songsByID, counts: counts, trailing: trailing, columns: columns)
                             .id(row.id)
                             .overlay(alignment: .top) {
                                 if dropTarget == row.id { DropLine() }
@@ -338,7 +340,7 @@ struct SetlistDetailView: View {
     }
 
     @ViewBuilder
-    private func rowView(_ row: Row, songsByID: [UUID: Song], counts: [Int: Int], trailing: CGFloat) -> some View {
+    private func rowView(_ row: Row, songsByID: [UUID: Song], counts: [Int: Int], trailing: CGFloat, columns: [Int]) -> some View {
         switch row.item {
         case .setBreak:
             SetHeaderRow(number: row.setNumber, count: counts[row.setNumber] ?? 0, onRemove: removeAction(at: row.id))
