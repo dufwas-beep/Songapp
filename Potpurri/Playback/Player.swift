@@ -105,6 +105,20 @@ final class Player {
     /// Låtarna i den låtlista man senast valde en låt ur (nil = biblioteket).
     /// Next kan visa bara dem.
     var setlistSongIDs: [UUID]?
+    /// Setgränserna i den låtlistan (index där ett nytt set börjar).
+    var setlistBreaks: [Int] = []
+
+    /// Var låten ligger i låtlistan man spelar ur: set, plats i setet och antal i setet.
+    func setPosition(of id: UUID) -> (set: Int, number: Int, count: Int)? {
+        guard let ids = setlistSongIDs, let index = ids.firstIndex(of: id) else { return nil }
+        let starts = ([0] + setlistBreaks.filter { $0 > 0 && $0 < ids.count }).sorted()
+        var unique: [Int] = []
+        for start in starts where unique.last != start { unique.append(start) }
+        guard let setIndex = unique.lastIndex(where: { $0 <= index }) else { return nil }
+        let start = unique[setIndex]
+        let end = setIndex + 1 < unique.count ? unique[setIndex + 1] : ids.count
+        return (setIndex + 1, index - start + 1, end - start)
+    }
     /// Tidtagaren: när låtbytet började och hur lång tid det senaste tog.
     @ObservationIgnored var switchStartedAt: CFTimeInterval?
     @ObservationIgnored private var switchSelectedAt: CFTimeInterval?

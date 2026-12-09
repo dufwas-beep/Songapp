@@ -12,6 +12,11 @@ final class Autoscroller {
     private(set) var progress: Double = 0
     /// Låtens längd i sekunder.
     var duration: TimeInterval = 180
+    /// Fart justerad medan man spelar: 1 = låtens längd, 1,1 = 10 % fortare.
+    var speedFactor: Double = 1
+    /// Nedräkning innan scrollen börjar (3, 2, 1), nil när ingen pågår.
+    private(set) var countdown: Int?
+    @ObservationIgnored private var countdownTask: Task<Void, Never>?
 
     @ObservationIgnored private weak var scrollView: UIScrollView?
     @ObservationIgnored private var observation: NSKeyValueObservation?
@@ -40,8 +45,40 @@ final class Autoscroller {
         progress = 0
     }
 
+    /// Knappen och pedalen: startar med nedräkning, pausar, eller avbryter nedräkningen.
     func toggle() {
-        isRunning ? stop() : start()
+        if isRunning {
+            stop()
+        } else if countdown != nil {
+            cancelCountdown()
+        } else {
+            startWithCountdown()
+        }
+    }
+
+    func startWithCountdown(seconds: Int = 3) {
+        cancelCountdown()
+        countdown = seconds
+        countdownTask = Task { @MainActor [weak self] in
+            for left in stride(from: seconds, through: 1, by: -1) {
+                self?.countdown = left
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+            }
+            self?.countdown = nil
+            self?.start()
+        }
+    }
+
+    private func cancelCountdown() {
+        countdownTask?.cancel()
+        countdownTask = nil
+        countdown = nil
+    }
+
+    /// Lite fortare (+) eller långsammare (−) medan man spelar, 50–200 %.
+    func adjustSpeed(faster: Bool) {
+        speedFactor = min(2, max(0.5, speedFactor + (faster ? 0.1 : -0.1)))
     }
 
     func start() {
@@ -65,6 +102,7 @@ final class Autoscroller {
     }
 
     func stop() {
+        cancelCountdown()
         link?.invalidate()
         link = nil
         linkTarget = nil
@@ -103,7 +141,7 @@ final class Autoscroller {
         }
         let minY = minOffset(scrollView)
         let maxY = maxOffset(scrollView)
-        let speed = (maxY - minY) / CGFloat(max(duration, 1))
+        let speed = (maxY - minY) / CGFloat(max(duration, 1)) * CGFloat(speedFactor)
         position = min(maxY, position + speed * CGFloat(link.timestamp - lastTimestamp))
         scrollView.contentOffset.y = position
         if position >= maxY {

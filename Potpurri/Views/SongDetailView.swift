@@ -27,6 +27,8 @@ struct SongDetailView: View {
     @State private var geometry = SheetGeometry()
     /// Senaste hopplinjen man hoppat till (index i nummerordning).
     @State private var markerIndex: Int?
+    /// Låten pedalen byter till vid nästa tryck (se `armOrSwitch`).
+    @State private var armed: Song?
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var focused: Bool
@@ -61,6 +63,7 @@ struct SongDetailView: View {
             VStack(spacing: 0) {
             SongTopBar(
                 title: song.title,
+                info: positionInfo(for: song),
                 previous: previous,
                 next: next,
                 sidebarHidden: sidebarHidden,
@@ -113,6 +116,11 @@ struct SongDetailView: View {
                     }
                 }
                 .clipped()
+                .overlay(alignment: .bottom) {
+                    armedBanner(current: song)
+                        .padding(.bottom, 110)
+                        .animation(.spring(response: 0.3), value: armed?.id)
+                }
                 // Ett quiz (t.ex. HLS 45) har sina låtar i en ruta uppe till vänster.
                 .overlay(alignment: .topLeading) {
                     if LibraryView.isQuiz(song) && player.pen == .off && !player.editingMarkers {
@@ -162,6 +170,11 @@ struct SongDetailView: View {
                 backward()
                 return .handled
             }
+            // Autoscroll med pedalen: Enter (eller A) startar och pausar.
+            .onKeyPress(keys: [.return, "a"]) { _ in
+                if song.autoscrollSeconds != nil { autoscroller.toggle() }
+                return .handled
+            }
             .onChange(of: autoscroller.isRunning) { _, running in
                 player.isAutoscrolling = running
             }
@@ -194,6 +207,8 @@ struct SongDetailView: View {
                 player.selectedChords = []
                 player.pastingChords = false
                 autoscroller.duration = TimeInterval(song.autoscrollSeconds ?? 180)
+                autoscroller.speedFactor = 1
+                armed = nil
                 focused = true
                 // Nästa och förra låten läses in i förväg så att bytet går direkt.
                 for neighbor in [next, previous].compactMap({ $0 }) {
@@ -213,6 +228,7 @@ struct SongDetailView: View {
             VStack(spacing: 0) {
             SongTopBar(
                 title: nil,
+                info: nil,
                 previous: nil,
                 next: nil,
                 sidebarHidden: sidebarHidden,
@@ -466,19 +482,83 @@ struct SongDetailView: View {
     private func forward() {
         if jump(forward: true) { return }
         if !markers().isEmpty, let next {
-            // Sista linjen är nådd – nästa tryck på pedalen går till nästa låt.
-            onSelect(next)
+            // Sista linjen är nådd – pedalen går vidare till nästa låt.
+            armOrSwitch(to: next)
             return
         }
         if !autoscroller.page(forward: true), let next {
-            onSelect(next)
+            armOrSwitch(to: next)
         }
     }
 
     private func backward() {
         if jump(forward: false) { return }
         if !autoscroller.page(forward: false), let previous {
-            onSelect(previous)
+            armOrSwitch(to: previous)
+        }
+    }
+
+    /// Pedalen byter inte låt direkt: första trycket visar vilken låt som kommer (och om ett
+    /// nytt set börjar), nästa tryck byter. Ett tryck för mycket byter alltså aldrig låt.
+    private func armOrSwitch(to target: Song) {
+        if armed?.id == target.id {
+            armed = nil
+            onSelect(target)
+            return
+        }
+        armed = target
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if armed?.id == target.id { armed = nil }
+        }
+    }
+
+    /// "Set 1 · 4/12 · Linje 2/5" för raden överst.
+    private func positionInfo(for song: Song) -> String? {
+        var parts: [String] = []
+        if let position = player.setPosition(of: song.id) {
+            if player.setlistBreaks.contains(where: { $0 > 0 }) { parts.append("Set \(position.set)") }
+            parts.append("\(position.number)/\(position.count)")
+        }
+        let lines = markers().count
+        if lines > 0 {
+            parts.append(markerIndex.map { "Linje \($0 + 1)/\(lines)" } ?? "\(lines) hopplinjer")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Rutan som visas efter första pedaltrycket i slutet (eller början) av en låt.
+    @ViewBuilder
+    private func armedBanner(current: Song) -> some View {
+        if let armed {
+            let newSet: Int? = {
+                guard let from = player.setPosition(of: current.id), let to = player.setPosition(of: armed.id), to.set != from.set else { return nil }
+                return to.set
+            }()
+            VStack(spacing: 4) {
+                if let newSet {
+                    Text("PAUS – SET \(newSet) BÖRJAR")
+                        .font(.caption.weight(.bold))
+                        .tracking(1)
+                        .foregroundStyle(Color.accentColor)
+                }
+                Text(armed.title)
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(1)
+                Text("Tryck på pedalen igen för att byta")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 14)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.accentColor, lineWidth: 2))
+            .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+            .onTapGesture {
+                self.armed = nil
+                onSelect(armed)
+            }
+            .transition(.scale(scale: 0.9).combined(with: .opacity))
         }
     }
 }
@@ -487,6 +567,8 @@ struct SongDetailView: View {
 /// och kugghjulet. Låg, så att låten får så mycket plats som möjligt.
 private struct SongTopBar: View {
     let title: String?
+    /// T.ex. "Set 1 · 4/12 · Linje 2/5".
+    let info: String?
     let previous: Song?
     let next: Song?
     let sidebarHidden: Bool
@@ -519,10 +601,19 @@ private struct SongTopBar: View {
                 .accessibilityLabel("Till startsidan med lyckohjulet")
             }
             if let title {
-                Text(title)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .padding(.leading, 4)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title)
+                        .font(.headline)
+                        .lineLimit(1)
+                    if let info {
+                        Text(info)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.leading, 4)
             }
             Spacer(minLength: 8)
             if player.isLocked {
@@ -537,17 +628,20 @@ private struct SongTopBar: View {
             if let onSelect {
                 SongStepButtons(previous: previous, next: next, onSelect: onSelect)
                     .guideSpot(.stepButtons)
+                    // Avstånd till Rec, så att man inte råkar starta en inspelning.
+                    .padding(.trailing, 14)
             }
+            StageModeButton()
             RecordButton()
             SettingsButton(size: 36)
                 .guideSpot(.settings)
         }
         .padding(.horizontal, 12)
-        .frame(height: 50)
+        .frame(height: 60)
     }
 }
 
-/// Förra och nästa låt i raden överst. Nästa visar låtens namn.
+/// Förra och nästa låt i raden överst. Nästa visar låtens namn. Stora tryckytor.
 private struct SongStepButtons: View {
     let previous: Song?
     let next: Song?
@@ -559,8 +653,9 @@ private struct SongStepButtons: View {
                 if let previous { onSelect(previous) }
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 44, height: 40)
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(width: 60, height: 50)
+                    .contentShape(Rectangle())
             }
             .disabled(previous == nil)
             .accessibilityLabel(previous.map { "Förra låten: \($0.title)" } ?? "Ingen förra låt")
@@ -578,16 +673,17 @@ private struct SongStepButtons: View {
                             .tracking(1)
                             .foregroundStyle(.secondary)
                         Text(next?.title ?? "Slut på listan")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: 17, weight: .semibold))
                             .lineLimit(1)
                     }
                     .frame(maxWidth: 240, alignment: .leading)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 20, weight: .semibold))
                 }
-                .padding(.leading, 12)
-                .padding(.trailing, 14)
-                .frame(height: 40)
+                .padding(.leading, 14)
+                .padding(.trailing, 18)
+                .frame(height: 50)
+                .contentShape(Rectangle())
             }
             .disabled(next == nil)
             .accessibilityLabel(next.map { "Nästa låt: \($0.title)" } ?? "Ingen nästa låt")
@@ -627,10 +723,46 @@ struct SongSheetView: View {
             // Zoomen sparas per låt och återställs när låten öppnas igen.
             PDFPagesView(url: song.fileURL, zoom: song.pdfZoom, onZoom: saveZoom, onScrollView: onScrollView)
                 .onAppear { player.markSwitchViewBuilt() }
+                .modifier(StageInvert())
         } else {
             ImageSongView(url: song.fileURL, zoom: song.pdfZoom, onZoom: saveZoom, onScrollView: onScrollView)
                 .onAppear { player.markSwitchViewBuilt() }
+                .modifier(StageInvert())
         }
+    }
+}
+
+/// Scenläge: PDF:er och bilder visas med ljus text på mörk botten (färgerna behåller
+/// ungefär sin ton), så att låtbladet inte lyser vitt i en mörk lokal.
+struct StageInvert: ViewModifier {
+    @AppStorage("stageMode") private var stageMode = false
+
+    func body(content: Content) -> some View {
+        if stageMode {
+            content
+                .colorInvert()
+                .hueRotation(.degrees(180))
+        } else {
+            content
+        }
+    }
+}
+
+/// Knappen för scenläget i raden överst (månen).
+struct StageModeButton: View {
+    @AppStorage("stageMode") private var stageMode = false
+
+    var body: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.3)) { stageMode.toggle() }
+        } label: {
+            Image(systemName: stageMode ? "moon.fill" : "moon")
+                .font(.system(size: 17, weight: .semibold))
+                .frame(width: 40, height: 40)
+                .foregroundStyle(stageMode ? Color.accentColor : Color.primary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(stageMode ? "Stäng av scenläget" : "Scenläge – mörkt låtblad")
     }
 }
 

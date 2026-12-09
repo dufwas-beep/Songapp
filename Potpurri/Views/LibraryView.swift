@@ -517,6 +517,7 @@ struct LibraryView: View {
         sidebarTab = quizTabOn && Self.isQuizTitle(last.title) ? .quiz : .library
         player.startSwitchTimer()
         player.setlistSongIDs = nil
+        player.setlistBreaks = []
         player.requestedSongID = last.id
         player.revealSongID = last.id
     }
@@ -638,6 +639,7 @@ struct LibraryView: View {
         let ids = list.map(\.id)
         if player.queue != ids { player.queue = ids }
         player.setlistSongIDs = nil
+        player.setlistBreaks = []
         player.requestedSongID = song.id
     }
 

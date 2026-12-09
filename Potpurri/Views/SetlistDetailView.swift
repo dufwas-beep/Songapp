@@ -214,18 +214,24 @@ struct SetlistDetailView: View {
             if let song = selection, setlist.songIDs.contains(song.id) {
                 player.queue = setlist.songIDs
                 player.setlistSongIDs = setlist.songIDs
+                player.setlistBreaks = setlist.setBreaks
             }
         }
         .onChange(of: selection) { _, song in
             if let song, song.id != player.playingSuggestionID, setlist.songIDs.contains(song.id) {
                 player.queue = setlist.songIDs
                 player.setlistSongIDs = setlist.songIDs
+                player.setlistBreaks = setlist.setBreaks
             }
+        }
+        .onChange(of: setlist.setBreaks) { _, breaks in
+            if let song = selection, setlist.songIDs.contains(song.id) { player.setlistBreaks = breaks }
         }
         .onChange(of: setlist.songIDs) { _, ids in
             if let song = selection, ids.contains(song.id) {
                 player.queue = ids
                 player.setlistSongIDs = ids
+                player.setlistBreaks = setlist.setBreaks
             }
         }
     }

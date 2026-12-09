@@ -18,6 +18,7 @@ struct ContentView: View {
     @State private var doveStart: Date?
     @AppStorage("migratedSongNotes") private var migratedSongNotes = false
     @AppStorage("appearance") private var appearance = Appearance.system
+    @AppStorage("stageMode") private var stageMode = false
     @AppStorage("hasSeenGuide") private var hasSeenGuide = false
     /// Sidospaltens bredd – dras i handtaget mellan spalten och låten.
     @AppStorage("sidebarWidth") private var sidebarWidth: Double = 380
@@ -205,7 +206,8 @@ struct ContentView: View {
         } message: {
             Text(receivedMessage ?? "")
         }
-        .preferredColorScheme(appearance.colorScheme)
+        // Scenläget är alltid mörkt.
+        .preferredColorScheme(stageMode ? .dark : appearance.colorScheme)
         .environment(player)
         .environment(colorCodes)
         .environment(sounds)

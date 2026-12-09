@@ -19,15 +19,25 @@ struct AutoscrollButton: View {
                 .stroke(autoscroller.isRunning ? Color.black : Color.accentColor, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .padding(3)
-            VStack(spacing: 2) {
-                Image(systemName: autoscroller.isRunning ? "pause.fill" : "arrow.down")
-                    .font(.system(size: 18, weight: .semibold))
-                Text(Self.format(seconds))
-                    .font(.system(size: 13, weight: .semibold))
+            if let countdown = autoscroller.countdown {
+                // Nedräkning innan scrollen börjar – tryck igen för att avbryta.
+                Text("\(countdown)")
+                    .font(.system(size: 34, weight: .bold))
                     .monospacedDigit()
+                    .foregroundStyle(Color.accentColor)
+                    .contentTransition(.numericText(countdown: true))
+            } else {
+                VStack(spacing: 2) {
+                    Image(systemName: autoscroller.isRunning ? "pause.fill" : "arrow.down")
+                        .font(.system(size: 18, weight: .semibold))
+                    Text(Self.format(seconds))
+                        .font(.system(size: 13, weight: .semibold))
+                        .monospacedDigit()
+                }
+                .foregroundStyle(autoscroller.isRunning ? Color.black : Color.primary)
             }
-            .foregroundStyle(autoscroller.isRunning ? Color.black : Color.primary)
         }
+        .animation(.easeOut(duration: 0.2), value: autoscroller.countdown)
         .frame(width: 76, height: 76)
         .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
         .contentShape(Circle())
@@ -36,6 +46,31 @@ struct AutoscrollButton: View {
         }
         .onLongPressGesture(minimumDuration: 0.45) {
             showsLength = true
+        }
+        // Medan den scrollar: − och + för att justera farten.
+        .overlay(alignment: .top) {
+            if autoscroller.isRunning {
+                HStack(spacing: 0) {
+                    Button { autoscroller.adjustSpeed(faster: false) } label: {
+                        Image(systemName: "minus").frame(width: 40, height: 36)
+                    }
+                    .accessibilityLabel("Långsammare")
+                    Text("\(Int((autoscroller.speedFactor * 100).rounded())) %")
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .frame(minWidth: 44)
+                    Button { autoscroller.adjustSpeed(faster: true) } label: {
+                        Image(systemName: "plus").frame(width: 40, height: 36)
+                    }
+                    .accessibilityLabel("Fortare")
+                }
+                .font(.system(size: 15, weight: .bold))
+                .buttonStyle(.plain)
+                .background(.regularMaterial, in: Capsule())
+                .fixedSize()
+                .offset(y: -46)
+                .transition(.opacity)
+            }
         }
         .popover(isPresented: $showsLength, arrowEdge: .trailing) {
             LengthPanel(seconds: $seconds)
