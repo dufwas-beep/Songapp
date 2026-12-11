@@ -177,14 +177,20 @@ final class SpotifyController {
 
     // MARK: Spela / pausa
 
-    /// Spotify-appen öppnades för att vakna – spela när man kommer tillbaka till Potpurri.
-    @ObservationIgnored private var playAfterWake = false
+    /// När Spotify-appen öppnades för att vakna – då spelar musiken när man kommer tillbaka
+    /// till Potpurri, men bara om det sker inom en minut. Förut gällde det hur länge som
+    /// helst, så Spotify kunde starta av sig själv långt senare (t.ex. efter att man pausat).
+    @ObservationIgnored private var wokeAt: Date?
 
     func toggle() async {
         await perform {
             if let playing = try await self.playerState() {
                 try await self.command(playing ? "pause" : "play")
                 self.isPlaying = !playing
+            } else if self.isPlaying {
+                // Knappen visade "spelar" men Spotify har somnat: det finns inget att pausa,
+                // och ett tryck för att pausa ska aldrig starta musiken.
+                self.isPlaying = false
             } else {
                 // Ingen aktiv enhet (Spotify har somnat): väck en enhet och spela där.
                 try await self.wakeDevice()
@@ -206,11 +212,16 @@ final class SpotifyController {
 
     /// Anropas när Potpurri blir aktiv igen. Har Spotify-appen just väckts startar musiken.
     func appBecameActive() async {
-        guard playAfterWake else {
+        guard let woke = wokeAt else {
             await refreshState()
             return
         }
-        playAfterWake = false
+        wokeAt = nil
+        guard Date().timeIntervalSince(woke) < 60 else {
+            await refreshState()
+            return
+        }
+        AppLog.info("Spotify: startar musiken efter att Spotify väckts.")
         // Spotify behöver en kort stund för att anmäla sig som enhet.
         try? await Task.sleep(for: .seconds(1))
         await perform {
@@ -250,9 +261,9 @@ final class SpotifyController {
     /// kommer tillbaka till Potpurri.
     private func wakeDevice() async throws {
         if try await transferToDevice() { return }
-        playAfterWake = true
+        wokeAt = Date()
         if let url = URL(string: "spotify:"), await UIApplication.shared.open(url) { return }
-        playAfterWake = false
+        wokeAt = nil
         throw SpotifyError.message("Spotify är inte igång på någon enhet. Öppna Spotify-appen en kort stund och tryck igen.")
     }
 
