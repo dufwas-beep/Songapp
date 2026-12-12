@@ -19,6 +19,7 @@ final class SoundEngine {
         let eq: AVAudioUnitEQ
         let start: Date
         let duration: Double
+        let name: String
     }
 
     init() {
@@ -27,9 +28,19 @@ final class SoundEngine {
         // Byts ljudutgången (t.ex. hörlurar eller Bluetooth) stannar ljudmotorn – starta om den.
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, !self.voices.isEmpty, !self.engine.isRunning else { return }
+                guard let self, !self.voices.isEmpty else { return }
+                AppLog.problem("Soundboard: ljudutgången ändrades medan \(self.playingNames) spelade.")
+                guard !self.engine.isRunning else { return }
                 try? self.engine.start()
                 for voice in self.voices.values { voice.node.play() }
+            }
+        }
+        // Ett annat ljud (samtal, larm, en app som tar över ljudet) kan avbryta – skrivs i loggen.
+        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, !self.voices.isEmpty else { return }
+                let began = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue
+                AppLog.problem("Soundboard: ljudet avbröts av systemet (\(began ? "början" : "slut")) medan \(self.playingNames) spelade.")
             }
         }
     }
@@ -67,7 +78,7 @@ final class SoundEngine {
             Task { @MainActor in self?.finished(id, node: node) }
         }
         node.play()
-        voices[id] = Voice(node: node, eq: eq, start: Date(), duration: end - start)
+        voices[id] = Voice(node: node, eq: eq, start: Date(), duration: end - start, name: clip.name)
         progress[id] = 0
         startTimer()
     }
@@ -86,7 +97,21 @@ final class SoundEngine {
 
     private func finished(_ id: UUID, node: AVAudioPlayerNode) {
         // Bara om det är samma uppspelning (inte en som redan startats om).
-        if voices[id]?.node === node { stop(id) }
+        guard let voice = voices[id], voice.node === node else { return }
+        let played = Date().timeIntervalSince(voice.start)
+        if played < voice.duration - 0.4 {
+            AppLog.problem("Soundboard: \"\(voice.name)\" tog slut efter \(String(format: "%.1f", played)) av \(String(format: "%.1f", voice.duration)) s.")
+        }
+        // Slutet ska klinga ut: med Bluetooth- eller AirPlay-högtalare ligger ljudet en
+        // stund efter, så spelaren tas bort först en kort stund efter att klippet är slut.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self, self.voices[id]?.node === node else { return }
+            self.stop(id)
+        }
+    }
+
+    private var playingNames: String {
+        voices.values.map { "\"\($0.name)\"" }.joined(separator: ", ")
     }
 
     private func startTimer() {
